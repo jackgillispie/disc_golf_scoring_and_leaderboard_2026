@@ -1915,19 +1915,25 @@
                     headers: { "Content-Type": "text/plain;charset=utf-8" },
                     body: JSON.stringify(payload),
                 };
-                // Apps Script answers HTTP 200 even when it rejects a score
-                // ({"status":"error"}) or when Google serves an HTML
-                // "Access Denied" page, so only a JSON {"status":"ok"} counts
-                // as sent. Anything else keeps the hole "pending" (retried
-                // later) instead of marking a lost score as submitted.
+                // Apps Script answers HTTP 200 even when it refuses a score
+                // or when Google serves an HTML "Access Denied" page, so only
+                // a JSON {"status":"ok"} counts as sent.
+                // Resolves to {result: "ok"}, {result: "rejected", message}
+                // (the server will never take this as sent, so don't retry),
+                // or {result: "retry"} (network or server trouble: keep the
+                // hole "pending" and try again later).
                 return fetchWithRetry(APPS_SCRIPT_URL, my_options)
                     .then((response) => response.json())
                     .then((body) => {
-                        if (body && body.status === "ok") return true;
+                        if (body && body.status === "ok") return { result: "ok" };
+                        if (body && body.status === "rejected") {
+                            console.warn("Score rejected by backend:", body);
+                            return { result: "rejected", message: String(body.message || "Score rejected") };
+                        }
                         console.warn("Score not accepted by backend:", body);
-                        return false;
+                        return { result: "retry" };
                     })
-                    .catch(() => false);
+                    .catch(() => ({ result: "retry" }));
             }
 
             async function processQueue() {
@@ -1943,8 +1949,24 @@
                         console.log(`Scheduling to await attemptSync(${i})`);
                         // 5.7 adding to reflect 'pending' for each submisison
                         setStatus("sending", `Sending Hole ${i + 1}`);
-                        const success = await attemptSync(i);
-                        if (success) {
+                        const outcome = await attemptSync(i);
+                        if (outcome.result === "rejected") {
+                            // Back to "not submitted" so it isn't resent as is;
+                            // the player can fix it and submit again.
+                            S.submitted[i] = false;
+                            localStorage.setItem(
+                                "game_state_cache",
+                                JSON.stringify(S),
+                            );
+                            const dot = document.getElementById("dot-" + i);
+                            if (dot) dot.className = "prog-dot";
+                            renderHole();
+                            setStatus("error", `Hole ${i + 1} not accepted`);
+                            alert(
+                                `Hole ${i + 1} was not accepted by the server:\n${outcome.message}\n\n` +
+                                    "Check the score and submit it again. If this keeps happening, tell the tournament director.",
+                            );
+                        } else if (outcome.result === "ok") {
                             S.submitted[i] = true;
                             localStorage.setItem(
                                 "game_state_cache",

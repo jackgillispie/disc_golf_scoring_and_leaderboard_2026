@@ -18,6 +18,7 @@ const SHEET_LEADERBOARD = 'Leaderboard';
 const SHEET_HOLES       = 'Hole Summary';
 const SHEET_GROUPS      = 'Group Tokens';
 const SHEET_CORRECTIONS = 'Corrections';
+const SHEET_REVIEW      = 'Review';
 
 // Brackett's Bluff layout (hole number, distance in ft, par).
 // Moves to per-event config in phase 4.
@@ -37,39 +38,66 @@ const VALID_TOKENS = ['Aceless-Briars', 'Anhyzer-Anvils', 'Ankle-Biters-Anonymou
 // ============================================================
 // ENTRY POINT — POST from scorecard app
 // ============================================================
+// Responses: {status:"ok"} recorded; {status:"rejected", errors} will
+// never be accepted as sent (logged to the Review sheet, the app stops
+// retrying); {status:"error"} something went wrong here, retry later.
 function doPost(e) {
+  const body = e && e.postData ? e.postData.contents : '';
+  let data;
   try {
-    const data = JSON.parse(e.postData.contents);
+    data = JSON.parse(body);
+    if (!data || typeof data !== 'object') throw new Error('not an object');
+  } catch {
+    return rejectSubmission(body, [{ field: 'body', message: 'is not a JSON object' }]);
+  }
 
-    // Token validation — reject submissions without valid token
-    if (!isValidToken(data.Token)) {
-      return respond({ status: 'error', message: 'Invalid group token' });
-    }
+  // Token validation — reject submissions without valid token
+  if (!isValidToken(data.Token)) {
+    return rejectSubmission(data, [{ field: 'Token', message: 'is not a valid group token' }], 'Invalid group token');
+  }
 
+  const result = validateSubmission(data, COURSE_HOLES);
+  if (result.errors.length) return rejectSubmission(data, result.errors);
+
+  try {
     const ss = getEventSpreadsheet();
     ensureSheets(ss);
-    writeScore(ss, data);
-
-    //5.4 pulling these out, will put them in a timer or something similar
-    // rebuildLeaderboard(ss);
-    // rebuildHoleSummary(ss);
-
-    // to send on the frontend, recommended to wrap the getResponseText
-    // in ContentService.createTextOutput(JSON...
-
-    return ContentService.createTextOutput(
-    JSON.stringify({status: "ok", "message": `Score for hole ${data.Hole} recorded`}))
-    .setMimeType(ContentService.MimeType.JSON);
-
-    // return respond({ status: 'ok', hole: data.hole, group: data.group });
-
-  } catch(err) {
-
-    return ContentService.createTextOutput(JSON.stringify({status: "error", message: err.toString()}))
-    .setMimeType(ContentService.MimeType.JSON)
-
-    // return respond({ status: 'error', message: err.toString() });
+    writeScore(ss, result.clean);
+    // The leaderboard is rebuilt by the time-driven rebuildSteps trigger.
+  } catch (err) {
+    // Not the phone's fault (e.g. Sheets unavailable): the app retries.
+    return respond({ status: 'error', message: err.toString() });
   }
+
+  if (result.cleared.length) {
+    try {
+      logReview(getEventSpreadsheet(), 'accepted, fields cleared', data,
+        result.cleared.map(f => ({ field: f, message: 'was not allowed and was stored blank' })));
+    } catch (err) {
+      // The score is saved; an "error" here would make the app resend it.
+      console.error('Could not log cleared fields: ' + err);
+    }
+  }
+  return respond({ status: 'ok', message: `Score for hole ${result.clean.Hole} recorded` });
+}
+
+// Log a rejected submission (best effort) and tell the app not to retry.
+function rejectSubmission(data, errors, message) {
+  try {
+    logReview(getEventSpreadsheet(), 'rejected', data, errors);
+  } catch (err) {
+    console.error('Could not log rejected submission: ' + err);
+  }
+  return respond({
+    status: 'rejected',
+    message: message || 'Submission rejected: ' + describeProblems(errors),
+    errors: errors,
+  });
+}
+
+function logReview(ss, outcome, data, problems) {
+  ensureSheets(ss);
+  ss.getSheetByName(SHEET_REVIEW).appendRow(buildReviewRow(new Date().toISOString(), outcome, data, problems));
 }
 
 function doGet() {
@@ -104,6 +132,77 @@ function sanitizeSubmission(data) {
   };
 }
 
+// Highest score the app lets a player enter (changeScore in index.html).
+const MAX_SCORE = 12;
+
+// The scoring fields decide what's recorded, so a bad value REJECTS the
+// whole submission (errors: [{field, message}]). Par, Dist and vs Par come
+// from the course, not the phone. Cosmetic fields (Tournament, Players,
+// Timestamp) never cost a score: a bad value is stored blank and listed
+// in `cleared`.
+function validateSubmission(data, holes) {
+  const errors = [];
+  const group = /^[0-9]+[A-Z]$/.test(data.Group) ? String(data.Group) : null;
+  if (!group) errors.push({ field: 'Group', message: 'must look like "3B"' });
+
+  const hole = /^\d+$/.test(data.Hole) ? holes.find(h => h.n === Number(data.Hole)) : undefined;
+  if (!hole) errors.push({ field: 'Hole', message: `must be a hole on this course (1-${holes.length})` });
+
+  const score = /^\d+$/.test(data.Score) ? Number(data.Score) : NaN;
+  if (!(score >= 1 && score <= MAX_SCORE)) {
+    errors.push({ field: 'Score', message: `must be a whole number from 1 to ${MAX_SCORE}` });
+  }
+  if (errors.length) return { errors, cleared: [], clean: null };
+
+  const soft = sanitizeSubmission(data);
+  const cleared = ['Tournament', 'Players', 'Timestamp']
+    .filter(f => data[f] !== undefined && data[f] !== null && data[f] !== '' && soft[f] === null);
+  return {
+    errors: [],
+    cleared,
+    clean: {
+      Tournament: soft.Tournament,
+      Group: group,
+      Token: data.Token,
+      Players: soft.Players,
+      Hole: hole.n,
+      Par: hole.par,
+      Dist: hole.dist,
+      Score: score,
+      VsPar: score - hole.par,
+      Timestamp: soft.Timestamp,
+    },
+  };
+}
+
+function describeProblems(problems) {
+  return problems.map(p => `${p.field} ${p.message}`).join('; ');
+}
+
+// A cell value Sheets won't run as a formula.
+function safeCell(value) {
+  const s = value === undefined || value === null ? '' : String(value);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+// Review sheet row: [Received At, Outcome, Group, Hole, Problems, Payload].
+// Everything from the phone is untrusted, so it goes through safeCell, and
+// the payload is capped so junk posts can't bloat the sheet.
+const REVIEW_PAYLOAD_MAX = 1000;
+function buildReviewRow(receivedAt, outcome, data, problems) {
+  const isObj = data && typeof data === 'object';
+  let payload = isObj ? JSON.stringify(data) : String(data === undefined || data === null ? '' : data);
+  if (payload.length > REVIEW_PAYLOAD_MAX) payload = payload.slice(0, REVIEW_PAYLOAD_MAX) + '…';
+  return [
+    receivedAt,
+    outcome,
+    safeCell(isObj ? data.Group : ''),
+    safeCell(isObj ? data.Hole : ''),
+    safeCell(describeProblems(problems)),
+    safeCell(payload),
+  ];
+}
+
 // Row layout for the Raw Scores sheet (matches ensureSheets headers).
 // receivedAt is when the server got it, not when the phone sent it.
 function buildScoreRow(clean, receivedAt) {
@@ -132,6 +231,8 @@ function formatVsPar(diff) {
 function aggregateLeaderboard(rows) {
   const groups = {};
   rows.forEach(row => {
+    // Rows from before validation may have a blank group: not a team.
+    if (row[2] === '' || row[2] === null || row[2] === undefined) return;
     const group   = String(row[2]);
     const players = String(row[3]);
     const par     = Number(row[5]);
@@ -269,6 +370,11 @@ function ensureSheets(ss) {
   setupSheet(ss, SHEET_CORRECTIONS, [
     'Timestamp','Group','Hole','Score','Previous Score'
   ], '#1a2e1a', '#8bc34a');
+
+  // Submissions the server rejected, or accepted with fields cleared.
+  setupSheet(ss, SHEET_REVIEW, [
+    'Received At','Outcome','Group','Hole','Problems','Payload'
+  ], '#1a2e1a', '#8bc34a');
 }
 
 // Raw Scores with resubmissions dropped and corrections applied.
@@ -296,31 +402,9 @@ function setupSheet(ss, name, headers, bgColor, fgColor) {
 // The old mockFunction() XSS payloads now live in tests/unit.
 // ============================================================
 
-function writeScore(ss, data) {
-
-  //
-    const sheet = ss.getSheetByName(SHEET_SCORES);
-
-  // Delete any existing entry for this group + hole
-  // 5.4 Thinking data.group needs to be data.Groups to have deleting effect
-
-    // this deletion operation, even nonfunction, may be slowing things down?
-  /*
-  const rows = sheet.getDataRange().getValues();
-
-  for (let i = rows.length - 1; i >= 1; i--) {
-    if (String(rows[i][2]) === String(data.group) &&
-        Number(rows[i][4]) === Number(data.hole)) {
-      sheet.deleteRow(i + 1);
-    }
-  }
-  */
-
-  // Allow-list every field (token was matched before we get here),
-  // then append. Timestamp = when it hits the server.
-  sheet.appendRow(buildScoreRow(sanitizeSubmission(data), new Date().toISOString()));
-
-  // colorVsParColumn(sheet);
+// `clean` is validateSubmission()'s output. Timestamp = when it hits the server.
+function writeScore(ss, clean) {
+  ss.getSheetByName(SHEET_SCORES).appendRow(buildScoreRow(clean, new Date().toISOString()));
 }
 
 // ============================================================
