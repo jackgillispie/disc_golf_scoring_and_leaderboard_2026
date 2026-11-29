@@ -21,6 +21,11 @@ const SHEET_CORRECTIONS = 'Corrections';
 const SHEET_REVIEW      = 'Review';
 const SHEET_RESUBMISSIONS = 'Resubmissions';
 
+// Column layouts the code reads by position. Extra columns to the RIGHT
+// are fine; anything else stops the rebuilds (see checkHeaders).
+const SCORE_HEADERS = ['Timestamp','Tournament','Group','Players','Hole','Par','Dist (ft)','Score','vs Par','Token'];
+const CORRECTION_HEADERS = ['Timestamp','Group','Hole','Score','Previous Score'];
+
 // Brackett's Bluff layout (hole number, distance in ft, par).
 // Moves to per-event config in phase 4.
 const COURSE_HOLES = [
@@ -388,9 +393,7 @@ function respond(obj) {
 // ENSURE SHEETS EXIST
 // ============================================================
 function ensureSheets(ss) {
-  setupSheet(ss, SHEET_SCORES, [
-    'Timestamp','Tournament','Group','Players','Hole','Par','Dist (ft)','Score','vs Par','Token'
-  ], '#1a2e1a', '#8bc34a');
+  setupSheet(ss, SHEET_SCORES, SCORE_HEADERS, '#1a2e1a', '#8bc34a');
 
   setupSheet(ss, SHEET_LEADERBOARD, [
     'Place','Group','Players','Total Strokes','vs Par','Holes Played','Last Updated'
@@ -405,9 +408,7 @@ function ensureSheets(ss) {
   ], '#1a2e1a', '#8bc34a');
 
   // Append-only: written by correctScore(), never edited.
-  setupSheet(ss, SHEET_CORRECTIONS, [
-    'Timestamp','Group','Hole','Score','Previous Score'
-  ], '#1a2e1a', '#8bc34a');
+  setupSheet(ss, SHEET_CORRECTIONS, CORRECTION_HEADERS, '#1a2e1a', '#8bc34a');
 
   // Submissions the server rejected, or accepted with fields cleared.
   setupSheet(ss, SHEET_REVIEW, [
@@ -420,12 +421,46 @@ function ensureSheets(ss) {
   ], '#1a2e1a', '#8bc34a');
 }
 
-// Raw Scores and Corrections rows (headers removed).
+// null if a sheet's header row starts with `expected` (extra columns to the
+// right are allowed; case and surrounding spaces are ignored), else a
+// message saying what changed.
+function headerMismatch(sheetName, actual, expected) {
+  const norm = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+  const bad = expected.findIndex((h, i) => norm(actual[i]) !== norm(h));
+  if (bad === -1) return null;
+  return `The "${sheetName}" sheet's columns changed (column ${bad + 1} is ` +
+    `"${actual[bad] === undefined ? '' : actual[bad]}", expected "${expected[bad]}"). ` +
+    `Restore the header row: ${expected.join(' | ')}. Scores are still being saved, ` +
+    'but the leaderboard is not updated until then.';
+}
+
+// Raw Scores and Corrections rows (headers removed). Throws if either
+// sheet's columns were moved, so a rebuild fails loudly instead of
+// publishing a wrong leaderboard.
 function readScoreSheets(ss) {
-  const rows = ss.getSheetByName(SHEET_SCORES).getDataRange().getValues().slice(1);
+  const values = ss.getSheetByName(SHEET_SCORES).getDataRange().getValues();
+  const scoreProblem = headerMismatch(SHEET_SCORES, values[0] || [], SCORE_HEADERS);
+  if (scoreProblem) throw new Error(scoreProblem);
+
   const corr = ss.getSheetByName(SHEET_CORRECTIONS);
-  const corrections = corr ? corr.getDataRange().getValues().slice(1) : [];
-  return { rows, corrections };
+  const corrValues = corr ? corr.getDataRange().getValues() : [CORRECTION_HEADERS];
+  const corrProblem = headerMismatch(SHEET_CORRECTIONS, corrValues[0] || [], CORRECTION_HEADERS);
+  if (corrProblem) throw new Error(corrProblem);
+
+  return { rows: values.slice(1), corrections: corrValues.slice(1) };
+}
+
+// Hand edits to the record sheets (Raw Scores, Corrections, Review) get a
+// "you're editing a protected sheet" warning. Warning only: TDs can still
+// go ahead, and scripts are never blocked. Idempotent.
+function protectRecordSheets(ss) {
+  [SHEET_SCORES, SHEET_CORRECTIONS, SHEET_REVIEW].forEach(name => {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet || sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) return;
+    sheet.protect()
+      .setDescription('Scoring record: edit only through TD Tools (see docs/deployment.md)')
+      .setWarningOnly(true);
+  });
 }
 
 // Raw Scores with resubmissions dropped and corrections applied.
@@ -730,9 +765,10 @@ qr_sheet.getRange(1,1,qr_print_arr.length,qr_print_arr[1].length).setValues(qr_p
 // ============================================================
 function recalculateLeaderboard() {
   const ss = getEventSpreadsheet();
-  rebuildLeaderboard(ss);
-  rebuildHoleSummary(ss);
-  rebuildResubmissions(ss);
+  if (withScriptLock(30000, () => rebuildDerivedSheets(ss)) === SKIPPED) {
+    SpreadsheetApp.getUi().alert('Another rebuild or correction is still running. Try again in a moment.');
+    return;
+  }
   SpreadsheetApp.getUi().alert('Leaderboard recalculated successfully.');
 }
 
@@ -768,22 +804,18 @@ function correctScore() {
 // tests can call it. Returns buildCorrection()'s { error } or { row }.
 function applyCorrection(ss, group, hole, score) {
   ensureSheets(ss);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000); // two TDs correcting at once
-  try {
-    const rows = ss.getSheetByName(SHEET_SCORES).getDataRange().getValues().slice(1);
-    const corrSheet = ss.getSheetByName(SHEET_CORRECTIONS);
-    const corrections = corrSheet.getDataRange().getValues().slice(1);
+  // Locked: two TDs correcting at once, or the per-minute rebuild.
+  const outcome = withScriptLock(30000, () => {
+    const { rows, corrections } = readScoreSheets(ss); // throws if columns moved
     const result = buildCorrection(group, hole, score, rows, corrections, new Date().toISOString());
     if (result.error) return result;
-    corrSheet.appendRow(result.row);
-    rebuildLeaderboard(ss);
-    rebuildHoleSummary(ss);
-    rebuildResubmissions(ss);
+    ss.getSheetByName(SHEET_CORRECTIONS).appendRow(result.row);
+    rebuildDerivedSheets(ss);
     return result;
-  } finally {
-    lock.releaseLock();
-  }
+  });
+  return outcome === SKIPPED
+    ? { error: 'Another correction or rebuild is still running. Try again in a moment.' }
+    : outcome;
 }
 
 // ============================================================
@@ -796,6 +828,7 @@ function applyCorrection(ss, group, hole, score) {
 function initializeSheets() {
   const ss = getEventSpreadsheet();
   ensureSheets(ss);
+  protectRecordSheets(ss);
   SpreadsheetApp.getUi().alert('Sheets initialized. Ready for scoring.');
 }
 
@@ -805,12 +838,35 @@ function initializeSheets() {
 //   that needs to be configured in AppScript dashboard
 // ============================================================
 
-function rebuildSteps(){
+function rebuildSteps() {
+  const ss = getEventSpreadsheet();
+  ensureSheets(ss);
+  protectRecordSheets(ss); // before the rebuilds, which throw if the columns moved
+  // If a TD is recalculating or correcting right now, skip this run: the
+  // next one (a minute later) catches up.
+  if (withScriptLock(0, () => rebuildDerivedSheets(ss)) === SKIPPED) {
+    console.log('rebuildSteps skipped: another rebuild or correction is running');
+  }
+}
 
-const ss = getEventSpreadsheet();
-ensureSheets(ss);
-rebuildLeaderboard(ss);
-rebuildHoleSummary(ss);
-rebuildResubmissions(ss);
-// recalculateLeaderboard()  just does the above two steps, so syncing should be automatic
+// Leaderboard, Hole Summary and Resubmissions, from Raw Scores + Corrections.
+function rebuildDerivedSheets(ss) {
+  rebuildLeaderboard(ss);
+  rebuildHoleSummary(ss);
+  rebuildResubmissions(ss);
+}
+
+// One rebuild or correction at a time (the per-minute trigger, Recalculate
+// and Correct a score would otherwise rewrite the same sheets at once).
+// Waits up to waitMs for the lock; returns fn()'s result, or SKIPPED if the
+// lock wasn't free in time.
+const SKIPPED = 'skipped';
+function withScriptLock(waitMs, fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(waitMs)) return SKIPPED;
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
 }
