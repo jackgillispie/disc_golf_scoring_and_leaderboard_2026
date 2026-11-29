@@ -120,6 +120,13 @@ function isValidToken(token) {
   return Boolean(token) && VALID_TOKENS.includes(token);
 }
 
+// The app sends Players as "<name 1> & <name 2>" (name 2 may be empty).
+// Letters in any language (incl. accents), digits, spaces, apostrophes,
+// hyphens and periods, joined by "&". It must START with a letter or digit,
+// which keeps out spreadsheet formulas (= + - @) and markup (<). Each name
+// is checked by the same rule in the app (NAME_PATTERN in index.html).
+const PLAYERS_PATTERN = /^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 &'’.-]{0,99}$/u;
+
 // Allow-list each submitted field (mitigates leaderboard XSS and
 // formula injection in Sheets). Invalid fields become null.
 // Token is passed through: it is checked by isValidToken() first.
@@ -128,7 +135,7 @@ function sanitizeSubmission(data) {
     "Tournament": /^[A-Za-z0-9 ]+$/.test(data.Tournament) ? data.Tournament : null, // only A-Z 0-9 whitespace
     "Group": /^[0-9]+[A-Z]$/.test(data.Group) ? data.Group : null, // "1A"
     "Token": data.Token, // verified earlier, e.g. "Anhyzer Anvils"
-    "Players": /^[A-Za-z0-9 &]+$/.test(data.Players) ? data.Players : null, // whitespace, alphanumerics, &
+    "Players": PLAYERS_PATTERN.test(data.Players) ? data.Players : null, // "O'Brien & José"
     "Hole": /^\d+$/.test(data.Hole) ? data.Hole : null, // 1
     "Par": /^\d+$/.test(data.Par) ? data.Par : null, // 3
     "Dist": /^\d+$/.test(data.Dist) ? data.Dist : null, // 276

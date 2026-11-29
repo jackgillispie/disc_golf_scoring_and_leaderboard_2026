@@ -415,12 +415,26 @@
                 <span class="score">Score</span>
                 </div>`;
 
-                data.forEach((row, index) => {
+                // Escape everything from the sheet: names can contain
+                // apostrophes, and anyone with edit access can type anything.
+                const esc = (v) =>
+                    String(v === null || v === undefined ? "" : v).replace(
+                        /[&<>"']/g,
+                        (c) =>
+                            ({
+                                "&": "&amp;",
+                                "<": "&lt;",
+                                ">": "&gt;",
+                                '"': "&quot;",
+                                "'": "&#39;",
+                            })[c],
+                    );
+                data.forEach((row) => {
                     html += `
                 <div class="row">
-                <span class="rank">#${row[0]}</span>
-                <span class="name">${row[1]}</span>
-                <span class="score">${row[2]}</span>
+                <span class="rank">#${esc(row[0])}</span>
+                <span class="name">${esc(row[1])}</span>
+                <span class="score">${esc(row[2])}</span>
                 </div>`;
                 });
                 document.getElementById("board").innerHTML = html;
