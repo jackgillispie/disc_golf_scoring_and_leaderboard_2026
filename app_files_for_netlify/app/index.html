@@ -1189,8 +1189,65 @@
             // create if not
             // use values otherwise (handles local data on player refresh or page exit)
 
+            // localStorage can be unavailable (storage disabled, some private
+            // modes) or full, and then it throws. Fall back to memory so
+            // scoring still works; store.ok tells the player that unsent
+            // scores won't survive a reload.
+            const store = {
+                mem: {},
+                ok: true,
+                getItem(k) {
+                    try {
+                        return localStorage.getItem(k);
+                    } catch {
+                        this.ok = false;
+                        return k in this.mem ? this.mem[k] : null;
+                    }
+                },
+                setItem(k, v) {
+                    this.mem[k] = String(v);
+                    try {
+                        localStorage.setItem(k, v);
+                    } catch {
+                        this.ok = false;
+                    }
+                },
+                removeItem(k) {
+                    delete this.mem[k];
+                    try {
+                        localStorage.removeItem(k);
+                    } catch {
+                        this.ok = false;
+                    }
+                },
+            };
+
+            // Saved state from an earlier visit, or null if there is none or
+            // it is unreadable (a corrupt cache would otherwise crash the app).
+            function loadSavedState() {
+                const raw = store.getItem("game_state_cache");
+                if (!raw) return null;
+                try {
+                    const saved = JSON.parse(raw);
+                    if (
+                        saved &&
+                        Array.isArray(saved.scores) &&
+                        saved.scores.length === 18 &&
+                        Array.isArray(saved.submitted) &&
+                        saved.submitted.length === 18
+                    ) {
+                        return raw;
+                    }
+                } catch {
+                    // fall through
+                }
+                console.warn("Ignoring unreadable saved game state");
+                store.removeItem("game_state_cache");
+                return null;
+            }
+
             let S;
-            game_state_cache = localStorage.getItem("game_state_cache");
+            game_state_cache = loadSavedState();
 
             if (!game_state_cache) {
                 S = {
@@ -1287,7 +1344,25 @@
                 }
                 // console.log("running processqueue from window.onload");
                 processQueue();
+
+                if (!store.ok) {
+                    alert(
+                        "This browser isn't letting the app save scores on your phone. " +
+                            "Scores still send, but keep this page open until every hole shows as sent.",
+                    );
+                }
             });
+
+            // Unsent holes are retried when the phone reconnects and every
+            // ~30-40 s while any are pending (offset per phone, so phones
+            // that come back online together don't all retry at once).
+            window.addEventListener("online", () => processQueue());
+            setInterval(
+                () => {
+                    if (S.submitted.includes("pending")) processQueue();
+                },
+                30000 + Math.floor(Math.random() * 10000),
+            );
 
             // ============================================================
             // SETUP
@@ -1347,7 +1422,7 @@
 
                 //
 
-                localStorage.setItem("game_state_cache", JSON.stringify(S));
+                store.setItem("game_state_cache", JSON.stringify(S));
 
                 document.getElementById("team-names-display").textContent =
                     p1 + " & " + p2;
@@ -1547,7 +1622,7 @@
                 );
 
                 // add to localStorage
-                localStorage.setItem("game_state_cache", JSON.stringify(S));
+                store.setItem("game_state_cache", JSON.stringify(S));
                 //
 
                 updateScoreDisplay(S.scores[S.currentHole], h.par);
@@ -1630,7 +1705,7 @@
                 //
 
                 S.submitted[idx] = "pending";
-                localStorage.setItem("game_state_cache", JSON.stringify(S));
+                store.setItem("game_state_cache", JSON.stringify(S));
 
                 setStatus("sending", "Sending...");
                 btn.disabled = true;
@@ -1650,7 +1725,7 @@
                 let ok = false;
 
                 // saves sumbitted state to localStorage
-                localStorage.setItem("game_state_cache", JSON.stringify(S));
+                store.setItem("game_state_cache", JSON.stringify(S));
                 //
 
                 btn.textContent = "\u2713 Hole " + h.n + " Submitted";
@@ -1694,7 +1769,7 @@
                     S.currentHole++;
                 }
 
-                localStorage.setItem("game_state_cache", JSON.stringify(S));
+                store.setItem("game_state_cache", JSON.stringify(S));
                 // render with updated S.currentHole to display next hole
                 renderHole();
                 updateMini();
@@ -1710,7 +1785,7 @@
                     S.currentHole--;
                 }
                 //5.7 necessary?
-                localStorage.setItem("game_state_cache", JSON.stringify(S));
+                store.setItem("game_state_cache", JSON.stringify(S));
                 // render with updated S.currentHole to display next hole
                 renderHole();
                 updateMini();
@@ -1814,7 +1889,7 @@
                     token;
 
                 // 5.13 clearing game state for new round
-                localStorage.removeItem("game_state_cache");
+                store.removeItem("game_state_cache");
                 console.log("removed game state cache");
                 document.getElementById("hole-progress").innerHTML = "";
                 document.getElementById("btn-next").textContent =
@@ -1869,9 +1944,10 @@
                         `Retrying... attempts left: ${retries}. Error: ${error.message}`,
                     );
 
-                    // Wait before retrying (backoff)
+                    // Wait before retrying: exponential backoff with jitter
+                    // (0.5x-1.5x), so many phones don't retry in lockstep.
                     await new Promise((resolve) =>
-                        setTimeout(resolve, backoff),
+                        setTimeout(resolve, backoff * (0.5 + Math.random())),
                     );
                     console.log("marking end of setTimeout promise");
                     return fetchWithRetry(
@@ -1938,12 +2014,24 @@
 
             async function processQueue() {
                 console.log("ProcessQueue started");
-                // Look through all 18 holes for anything marked "pending"
                 // 5.4 check active_syncing and do nothing if so
                 if (globalThis.active_syncing === true) {
                     return;
                 }
                 globalThis.active_syncing = true;
+                // finally: an error mid-sync must not leave the flag set,
+                // or no hole would ever be sent again until a reload.
+                try {
+                    await syncPendingHoles();
+                } catch (err) {
+                    console.error("Sync stopped early:", err);
+                } finally {
+                    globalThis.active_syncing = false;
+                }
+            }
+
+            // Look through all 18 holes for anything marked "pending"
+            async function syncPendingHoles() {
                 for (let i = 0; i < 18; i++) {
                     if (S.submitted[i] === "pending") {
                         console.log(`Scheduling to await attemptSync(${i})`);
@@ -1954,7 +2042,7 @@
                             // Back to "not submitted" so it isn't resent as is;
                             // the player can fix it and submit again.
                             S.submitted[i] = false;
-                            localStorage.setItem(
+                            store.setItem(
                                 "game_state_cache",
                                 JSON.stringify(S),
                             );
@@ -1968,7 +2056,7 @@
                             );
                         } else if (outcome.result === "ok") {
                             S.submitted[i] = true;
-                            localStorage.setItem(
+                            store.setItem(
                                 "game_state_cache",
                                 JSON.stringify(S),
                             );
@@ -1996,7 +2084,7 @@
                             await new Promise((resolve) => {
                                 setStatus(
                                     "error",
-                                    `Trying Hole ${i + 1} again on next hole submission or page refresh`,
+                                    `Hole ${i + 1} not sent yet: retrying automatically`,
                                 );
                                 setTimeout(() => {
                                     resolve();
@@ -2005,7 +2093,6 @@
                         }
                     }
                 }
-                globalThis.active_syncing = false;
             }
         </script>
     </body>

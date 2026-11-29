@@ -195,7 +195,7 @@ The merge starts the "Deploy" workflow. When production asks for approval, appro
 
 **9. Keep the leaderboard up to date**
 
-`doPost` only appends to Raw Scores. The Leaderboard and Hole Summary sheets, which the leaderboard page reads, are rebuilt by `rebuildSteps()`. In **Disc 2026 Archive**, open **Triggers** (clock icon) → **Add Trigger**: function `rebuildSteps`, event source **Time-driven**, e.g. every minute during the event. The trigger runs as whoever creates it, so that account needs Editor on the sheet and must have approved the project's permissions. Create it in a private window signed in only as that account (see the **wrong-account trap** above), and check the trigger list shows the account you expect. Staging needs the same trigger if you want its leaderboard to update on its own.
+`doPost` only appends to Raw Scores. The Leaderboard and Hole Summary sheets, which the leaderboard page reads, are rebuilt by `rebuildSteps()`. In **Disc 2026 Archive**, open **Triggers** (clock icon) → **Add Trigger**: function `rebuildSteps`, event source **Time-driven**, e.g. every minute **during the event only**: a free Gmail account gets 90 minutes of trigger runtime a day, which a per-minute rebuild can use up (see [`failure-modes.md`](failure-modes.md#quotas)). Switch it to every 5–10 minutes, or delete it, afterwards. The trigger runs as whoever creates it, so that account needs Editor on the sheet and must have approved the project's permissions. Create it in a private window signed in only as that account (see the **wrong-account trap** above), and check the trigger list shows the account you expect. Staging needs the same trigger if you want its leaderboard to update on its own.
 
 **10. Hand out links**
 

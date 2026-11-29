@@ -58,7 +58,7 @@ Each phase sets up the next. Multi-event support comes before registration and a
 
 ## C. Expected failure modes (Q13)
 
-Each one should have defined, tested behaviour:
+Each one should have defined, tested behaviour. **Current behaviour and status of each: [`docs/failure-modes.md`](docs/failure-modes.md).**
 
 **Network / client**
 1. Offline at submit time: queue locally, retry with backoff (exists today; needs tests).

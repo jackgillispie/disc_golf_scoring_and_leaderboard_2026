@@ -58,6 +58,15 @@ function runSmokeTests() {
         assert(ss.getSheetByName(name), 'missing sheet ' + name));
     });
 
+    check('record sheets have a warning-only protection, and the score layout check passes', () => {
+      protectRecordSheets(ss);
+      [SHEET_SCORES, SHEET_CORRECTIONS, SHEET_REVIEW].forEach(name => {
+        const p = ss.getSheetByName(name).getProtections(SpreadsheetApp.ProtectionType.SHEET);
+        assert(p.length && p[0].isWarningOnly(), name + ' has no warning-only protection');
+      });
+      readScoreSheets(ss); // throws if Raw Scores / Corrections columns moved
+    });
+
     check('doPost with a valid token appends one row', () => {
       const res = post(submission({}));
       assert(res.status === 'ok', 'response: ' + JSON.stringify(res));
