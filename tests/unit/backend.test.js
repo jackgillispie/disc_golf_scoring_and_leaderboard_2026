@@ -226,10 +226,10 @@ describe("aggregateLeaderboard", () => {
     expect(aggregateLeaderboard([])).toEqual([]);
   });
 
-  test.failing("KNOWN BUG: rows whose Group failed validation are not merged into one fake team", () => {
-    // sanitizeSubmission stores invalid groups as null -> String(null) === "null".
-    const result = aggregateLeaderboard([rawRow(null, 1, 3), rawRow(null, 2, 3)]);
-    expect(result.map((g) => g.group)).not.toContain("null");
+  test("rows with a blank group (from before validation) are not merged into one fake team", () => {
+    // doPost now rejects a bad group; older rows can still have it blank.
+    const result = aggregateLeaderboard([rawRow(null, 1, 3), rawRow("", 2, 3), rawRow("1A", 1, 3)]);
+    expect(result.map((g) => g.group)).toEqual(["1A"]);
   });
 });
 

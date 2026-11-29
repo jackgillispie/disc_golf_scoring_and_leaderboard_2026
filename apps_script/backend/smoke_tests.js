@@ -34,6 +34,8 @@ function runSmokeTests() {
     doPost({ postData: { contents: JSON.stringify(payload) } }).getContent()
   );
   const markerRows = () => raw.getDataRange().getValues().slice(1).filter(r => r[1] === marker);
+  const review = ss.getSheetByName(SHEET_REVIEW);
+  const reviewRows = () => review.getDataRange().getValues().slice(1).filter(r => String(r[5]).indexOf(marker) !== -1);
   const submission = (overrides) => Object.assign({
     Tournament: marker, Group: '99Z', Token: VALID_TOKENS[1], Players: 'Smoke Test',
     Hole: 1, Par: 3, Dist: 276, Score: 3, VsPar: 0, Timestamp: new Date().toISOString(),
@@ -52,7 +54,7 @@ function runSmokeTests() {
     });
 
     check('ensureSheets creates all sheets', () => {
-      [SHEET_SCORES, SHEET_LEADERBOARD, SHEET_HOLES, SHEET_GROUPS, SHEET_CORRECTIONS].forEach(name =>
+      [SHEET_SCORES, SHEET_LEADERBOARD, SHEET_HOLES, SHEET_GROUPS, SHEET_CORRECTIONS, SHEET_REVIEW].forEach(name =>
         assert(ss.getSheetByName(name), 'missing sheet ' + name));
     });
 
@@ -65,8 +67,19 @@ function runSmokeTests() {
     check('doPost with an invalid token is rejected and writes nothing', () => {
       const before = markerRows().length;
       const res = post(submission({ Token: 'Not A Team' }));
-      assert(res.status === 'error', 'response: ' + JSON.stringify(res));
+      assert(res.status === 'rejected', 'response: ' + JSON.stringify(res));
       assert(markerRows().length === before, 'a row was written');
+      assert(reviewRows().some(r => r[1] === 'rejected' && String(r[4]).indexOf('Token') === 0),
+        'no "rejected" row for the bad token in Review');
+    });
+
+    check('doPost rejects an out-of-range score, writes nothing to Raw Scores and logs it', () => {
+      const before = markerRows().length;
+      const res = post(submission({ Hole: 3, Score: 0 }));
+      assert(res.status === 'rejected', 'response: ' + JSON.stringify(res));
+      assert(markerRows().length === before, 'a row was written');
+      assert(reviewRows().some(r => r[1] === 'rejected' && String(r[4]).indexOf('Score') === 0),
+        'no "rejected" row for the bad score in Review');
     });
 
     check('doPost stores a script-injection Players value as blank', () => {
@@ -74,6 +87,7 @@ function runSmokeTests() {
       const row = markerRows().find(r => Number(r[4]) === 2);
       assert(row, 'row for hole 2 not found');
       assert(row[3] === '', 'Players stored as ' + JSON.stringify(row[3]));
+      assert(reviewRows().some(r => r[1] === 'accepted, fields cleared'), 'cleared Players not noted in Review');
     });
 
     check('rebuildLeaderboard lists the smoke-test group', () => {
@@ -102,6 +116,10 @@ function runSmokeTests() {
     const corrValues = corrections.getDataRange().getValues();
     for (let i = corrValues.length - 1; i >= 1; i--) {
       if (corrValues[i][1] === '99Z') corrections.deleteRow(i + 1);
+    }
+    const reviewValues = review.getDataRange().getValues();
+    for (let i = reviewValues.length - 1; i >= 1; i--) {
+      if (String(reviewValues[i][5]).indexOf(marker) !== -1) review.deleteRow(i + 1);
     }
     rebuildLeaderboard(ss);
     rebuildHoleSummary(ss);
