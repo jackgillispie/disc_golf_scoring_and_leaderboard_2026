@@ -96,6 +96,18 @@ function runSmokeTests() {
       assert(groups.includes('99Z'), 'group 99Z not on leaderboard');
     });
 
+    const resubmission = () => ss.getSheetByName(SHEET_RESUBMISSIONS).getDataRange().getValues()
+      .slice(1).find(r => r[0] === '99Z' && Number(r[1]) === 1);
+
+    check('a hole resubmitted with a different score is flagged; the first score still counts', () => {
+      post(submission({ Hole: 1, Score: 4 })); // hole 1 was first submitted as 3
+      rebuildResubmissions(ss);
+      const r = resubmission();
+      assert(r, '99Z hole 1 not in ' + SHEET_RESUBMISSIONS);
+      assert(Number(r[2]) === 3 && Number(r[4]) === 3 && r[5] === 'needs review',
+        'row was ' + JSON.stringify(r));
+    });
+
     check('applyCorrection appends a correction, leaves Raw Scores alone, and the leaderboard uses it', () => {
       const corrections = ss.getSheetByName(SHEET_CORRECTIONS);
       const before = corrections.getLastRow();
@@ -105,6 +117,11 @@ function runSmokeTests() {
       assert(Number(markerRows().find(r => Number(r[4]) === 1)[7]) === 3, 'Raw Scores was edited');
       const lb = ss.getSheetByName(SHEET_LEADERBOARD).getDataRange().getValues().slice(1).find(r => r[1] === '99Z');
       assert(lb && Number(lb[3]) === 8, 'leaderboard total for 99Z: ' + (lb && lb[3]) + ', expected 8 (5 + 3)');
+    });
+
+    check('the correction marks the resubmission "corrected" with the corrected score', () => {
+      const r = resubmission(); // applyCorrection rebuilt the sheet
+      assert(r && r[5] === 'corrected' && Number(r[4]) === 5, 'row was ' + JSON.stringify(r));
     });
   } finally {
     // Remove test rows (bottom-up so indexes stay valid) and rebuild.
@@ -123,6 +140,7 @@ function runSmokeTests() {
     }
     rebuildLeaderboard(ss);
     rebuildHoleSummary(ss);
+    rebuildResubmissions(ss);
   }
 
   console.log(results.join('\n'));

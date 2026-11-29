@@ -19,6 +19,7 @@ const SHEET_HOLES       = 'Hole Summary';
 const SHEET_GROUPS      = 'Group Tokens';
 const SHEET_CORRECTIONS = 'Corrections';
 const SHEET_REVIEW      = 'Review';
+const SHEET_RESUBMISSIONS = 'Resubmissions';
 
 // Brackett's Bluff layout (hole number, distance in ft, par).
 // Moves to per-event config in phase 4.
@@ -294,6 +295,43 @@ function effectiveRows(rows, corrections) {
   return out;
 }
 
+// Group + holes that were submitted again with a DIFFERENT score, for a TD
+// to review. The first submission still counts (see effectiveRows); an
+// identical resend (e.g. a retry after a network drop) isn't flagged.
+// Rows: [Group, Hole, First Score, Later Scores, Counted Score, Status],
+// "needs review" first, then in order of first arrival. A group + hole
+// with a correction is "corrected": a TD has already decided it.
+function findResubmissions(rows, corrections) {
+  const byKey = {};
+  const order = [];
+  rows.forEach(row => {
+    if (row[2] === '' || row[2] === null || row[2] === undefined) return;
+    const key = groupHoleKey(row[2], row[4]);
+    if (!byKey[key]) {
+      byKey[key] = { group: String(row[2]), hole: Number(row[4]), first: Number(row[7]), later: [] };
+      order.push(key);
+    } else {
+      const s = Number(row[7]);
+      if (s !== byKey[key].first && byKey[key].later.indexOf(s) === -1) byKey[key].later.push(s);
+    }
+  });
+
+  const counted = {};
+  effectiveRows(rows, corrections).forEach(r => { counted[groupHoleKey(r[2], r[4])] = Number(r[7]); });
+  const corrected = new Set((corrections || []).map(c => groupHoleKey(c[1], c[2])));
+
+  const flagged = order
+    .filter(key => byKey[key].later.length)
+    .map(key => {
+      const e = byKey[key];
+      return [e.group, e.hole, e.first, e.later.join(', '), counted[key],
+        corrected.has(key) ? 'corrected' : 'needs review'];
+    });
+  return flagged
+    .filter(r => r[5] === 'needs review')
+    .concat(flagged.filter(r => r[5] === 'corrected'));
+}
+
 // Validate a TD's correction against the scores on record. Returns
 // { error } or { row }, where row is the Corrections row to append.
 function buildCorrection(group, hole, score, rows, corrections, at) {
@@ -375,13 +413,24 @@ function ensureSheets(ss) {
   setupSheet(ss, SHEET_REVIEW, [
     'Received At','Outcome','Group','Hole','Problems','Payload'
   ], '#1a2e1a', '#8bc34a');
+
+  // Rebuilt with the leaderboard: holes resubmitted with a different score.
+  setupSheet(ss, SHEET_RESUBMISSIONS, [
+    'Group','Hole','First Score','Later Scores','Counted Score','Status'
+  ], '#1a2e1a', '#8bc34a');
+}
+
+// Raw Scores and Corrections rows (headers removed).
+function readScoreSheets(ss) {
+  const rows = ss.getSheetByName(SHEET_SCORES).getDataRange().getValues().slice(1);
+  const corr = ss.getSheetByName(SHEET_CORRECTIONS);
+  const corrections = corr ? corr.getDataRange().getValues().slice(1) : [];
+  return { rows, corrections };
 }
 
 // Raw Scores with resubmissions dropped and corrections applied.
 function readEffectiveRows(ss) {
-  const rows = ss.getSheetByName(SHEET_SCORES).getDataRange().getValues().slice(1);
-  const corr = ss.getSheetByName(SHEET_CORRECTIONS);
-  const corrections = corr ? corr.getDataRange().getValues().slice(1) : [];
+  const { rows, corrections } = readScoreSheets(ss);
   return effectiveRows(rows, corrections);
 }
 
@@ -460,6 +509,26 @@ function rebuildHoleSummary(ss) {
   }
 
   summarizeHoles(rows, COURSE_HOLES).forEach(row => hs.appendRow(row));
+}
+
+// ============================================================
+// REBUILD RESUBMISSIONS — holes for a TD to review
+// ============================================================
+function rebuildResubmissions(ss) {
+  ensureSheets(ss); // sheets from before this tab existed
+  const sheet = ss.getSheetByName(SHEET_RESUBMISSIONS);
+  const { rows, corrections } = readScoreSheets(ss);
+  const flagged = findResubmissions(rows, corrections);
+
+  if (sheet.getLastRow() > 1) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 6).clearContent().clearFormat();
+  }
+  if (flagged.length) {
+    sheet.getRange(2, 1, flagged.length, 6).setValues(flagged);
+    flagged.forEach((r, i) => {
+      if (r[5] === 'needs review') sheet.getRange(i + 2, 6).setFontColor('#e65100').setFontWeight('bold');
+    });
+  }
 }
 
 // ============================================================
@@ -663,6 +732,7 @@ function recalculateLeaderboard() {
   const ss = getEventSpreadsheet();
   rebuildLeaderboard(ss);
   rebuildHoleSummary(ss);
+  rebuildResubmissions(ss);
   SpreadsheetApp.getUi().alert('Leaderboard recalculated successfully.');
 }
 
@@ -709,6 +779,7 @@ function applyCorrection(ss, group, hole, score) {
     corrSheet.appendRow(result.row);
     rebuildLeaderboard(ss);
     rebuildHoleSummary(ss);
+    rebuildResubmissions(ss);
     return result;
   } finally {
     lock.releaseLock();
@@ -740,5 +811,6 @@ const ss = getEventSpreadsheet();
 ensureSheets(ss);
 rebuildLeaderboard(ss);
 rebuildHoleSummary(ss);
+rebuildResubmissions(ss);
 // recalculateLeaderboard()  just does the above two steps, so syncing should be automatic
 }
