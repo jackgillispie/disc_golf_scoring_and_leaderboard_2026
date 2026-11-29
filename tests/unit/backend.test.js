@@ -20,6 +20,7 @@ const {
   summarizeHoles,
   effectiveRows,
   buildCorrection,
+  findResubmissions,
 } = loadAppsScript(
   ["apps_script/backend/AppsScript_Code.js"],
   [
@@ -33,6 +34,7 @@ const {
     "summarizeHoles",
     "effectiveRows",
     "buildCorrection",
+    "findResubmissions",
   ],
 );
 
@@ -306,6 +308,57 @@ describe("effectiveRows (append-only corrections)", () => {
       [corrRow("1A", 1, 3)],
     ));
     expect(result[0]).toMatchObject({ totalScore: 6, diff: 0, holesPlayed: 2 });
+  });
+});
+
+describe("findResubmissions", () => {
+  // [Group, Hole, First Score, Later Scores, Counted Score, Status]
+  test("flags a hole resubmitted with a different score; the first score counts", () => {
+    expect(findResubmissions([rawRow("1A", 1, 3), rawRow("1A", 1, 4)], [])).toEqual([
+      ["1A", 1, 3, "4", 3, "needs review"],
+    ]);
+  });
+
+  test("ignores identical resends (e.g. a retry after a network drop)", () => {
+    expect(findResubmissions([rawRow("1A", 1, 3), rawRow("1A", 1, 3), rawRow("1A", 1, 3)], [])).toEqual([]);
+  });
+
+  test("ignores holes submitted once, and other groups' scores for the same hole", () => {
+    expect(findResubmissions([rawRow("1A", 1, 3), rawRow("2B", 1, 5), rawRow("1A", 2, 4)], [])).toEqual([]);
+  });
+
+  test("lists each different later score once, in arrival order", () => {
+    const rows = [rawRow("1A", 1, 3), rawRow("1A", 1, 5), rawRow("1A", 1, 3), rawRow("1A", 1, 4), rawRow("1A", 1, 5)];
+    expect(findResubmissions(rows, [])[0][3]).toBe("5, 4");
+  });
+
+  test("a corrected hole shows the corrected score and status \"corrected\"", () => {
+    expect(findResubmissions([rawRow("1A", 1, 3), rawRow("1A", 1, 4)], [corrRow("1A", 1, 4)])).toEqual([
+      ["1A", 1, 3, "4", 4, "corrected"],
+    ]);
+  });
+
+  test("a correction alone (no resubmission) isn't flagged", () => {
+    expect(findResubmissions([rawRow("1A", 1, 3)], [corrRow("1A", 1, 4)])).toEqual([]);
+  });
+
+  test("lists \"needs review\" first, then corrected, each in order of first arrival", () => {
+    const rows = [
+      rawRow("1A", 1, 3), rawRow("2B", 2, 3), rawRow("3C", 3, 3),
+      rawRow("1A", 1, 4), rawRow("2B", 2, 4), rawRow("3C", 3, 4),
+    ];
+    const out = findResubmissions(rows, [corrRow("1A", 1, 4)]);
+    expect(out.map((r) => [r[0], r[5]])).toEqual([
+      ["2B", "needs review"], ["3C", "needs review"], ["1A", "corrected"],
+    ]);
+  });
+
+  test("matches hole and score loosely (numbers or strings from the sheet)", () => {
+    expect(findResubmissions([rawRow("1A", 1, 3), rawRow("1A", "1", "3")], [])).toEqual([]);
+  });
+
+  test("skips rows with a blank group (from before validation)", () => {
+    expect(findResubmissions([rawRow("", 1, 3), rawRow("", 1, 4)], [])).toEqual([]);
   });
 });
 
