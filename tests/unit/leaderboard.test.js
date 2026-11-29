@@ -30,3 +30,39 @@ describe("toDisplayRows", () => {
     expect(typeof toDisplayRows).toBe("function");
   });
 });
+
+// drawTable in leaderboard.html, run against a stub document.
+describe("leaderboard.html drawTable", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const vm = require("vm");
+  const html = fs.readFileSync(
+    path.join(__dirname, "..", "..", "apps_script", "leaderboard", "leaderboard.html"),
+    "utf8",
+  );
+  const src = html.slice(html.indexOf("function drawTable"), html.lastIndexOf("</script>"));
+
+  function render(data) {
+    const board = { innerHTML: "" };
+    const rowStub = () => ({ style: {} });
+    const context = vm.createContext({
+      document: {
+        getElementById: () => board,
+        getElementsByClassName: () => [rowStub(), rowStub(), rowStub(), rowStub()],
+      },
+    });
+    vm.runInContext(src + "\ndrawTable(data);", Object.assign(context, { data }));
+    return board.innerHTML;
+  }
+
+  test("shows apostrophes and accents as text", () => {
+    const out = render([[1, "O'Brien & José", "-3"], [2, "B", "E"], [3, "C", "+1"]]);
+    expect(out).toContain("O&#39;Brien &amp; José");
+  });
+
+  test("escapes markup typed into the sheet by hand", () => {
+    const out = render([[1, "<img src=x onerror=alert(1)>", "E"], [2, "B", "E"], [3, "C", "E"]]);
+    expect(out).not.toContain("<img");
+    expect(out).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  });
+});

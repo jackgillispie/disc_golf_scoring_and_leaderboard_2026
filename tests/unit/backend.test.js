@@ -158,6 +158,51 @@ describe("sanitizeSubmission", () => {
     expect(sanitizeSubmission({ ...validSubmission(), [field]: value })[field]).toBeNull();
   });
 
+  test.each([
+    "O'Brien & José",
+    "Mary-Jane & J. R. Smith",
+    "Zoë & Łukasz",
+    "Nguyễn & Søren",
+    "D’Angelo & Ann", // typographic apostrophe (iOS keyboards)
+    "Alex & ", // second player left blank
+    "Team 7 & 2nd Player",
+  ])("keeps the player names %p", (players) => {
+    expect(sanitizeSubmission({ ...validSubmission(), Players: players }).Players).toBe(players);
+  });
+
+  test.each([
+    ["a leading hyphen (formula)", "-Bob & Al"],
+    ["a leading apostrophe", "'Bob & Al"],
+    ["a leading space", " Bob & Al"],
+    ["markup", "Bob<b> & Al"],
+    ["quotes", "Bob \"The Arm\" & Al"],
+    ["emoji", "Bob 🥏 & Al"],
+    ["more than 100 characters", "A".repeat(101)],
+    ["empty", ""],
+  ])("blocks player names with %s", (_, players) => {
+    expect(sanitizeSubmission({ ...validSubmission(), Players: players }).Players).toBeNull();
+  });
+
+  test("every pair of names the app's setup screen accepts is kept by the backend", () => {
+    const html = fs.readFileSync(
+      path.join(__dirname, "..", "..", "app_files_for_netlify", "app", "index.html"),
+      "utf8",
+    );
+    const m = html.match(/const NAME_PATTERN = \/(.+)\/u;/);
+    expect(m).not.toBeNull();
+    const NAME_PATTERN = new RegExp(m[1], "u");
+    const names = ["O'Brien", "José", "Mary-Jane", "J. R. Smith", "D’Angelo", "Zoë", "A", "X".repeat(40)];
+    for (const n of names) expect(NAME_PATTERN.test(n)).toBe(true);
+    for (const bad of ["-Bob", "'Bob", "Bob<", "X".repeat(41), "Bob 🥏"]) expect(NAME_PATTERN.test(bad)).toBe(false);
+    // The app sends `${p1} & ${p2}`, p2 optional.
+    for (const p1 of names) {
+      for (const p2 of [...names, ""]) {
+        const players = `${p1} & ${p2}`;
+        expect(sanitizeSubmission({ ...validSubmission(), Players: players }).Players).toBe(players);
+      }
+    }
+  });
+
   test("accepts numeric strings as well as numbers", () => {
     const clean = sanitizeSubmission({ ...validSubmission(), Hole: "18", Score: "4", VsPar: "-1" });
     expect(clean).toMatchObject({ Hole: "18", Score: "4", VsPar: "-1" });

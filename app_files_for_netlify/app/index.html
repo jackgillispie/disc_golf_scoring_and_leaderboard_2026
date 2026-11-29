@@ -1368,6 +1368,12 @@
             // SETUP
             // ============================================================
 
+            // One player name: letters in any language (incl. accents),
+            // digits, spaces, apostrophes, hyphens, periods; starts with a
+            // letter or digit. Must stay accepted by PLAYERS_PATTERN in the
+            // backend (a unit test checks).
+            const NAME_PATTERN = /^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 '’.-]{0,39}$/u;
+
             function startRound() {
                 const p1 = document.getElementById("p1").value.trim();
                 const p2 = document.getElementById("p2").value.trim();
@@ -1378,11 +1384,13 @@
                     return;
                 }
                 if (
-                    /^[A-Za-z0-9 ]+$/.test(p1) === false ||
-                    (/^[A-Za-z0-9 ]+$/.test(p2) === false && p2 != "")
+                    NAME_PATTERN.test(p1) === false ||
+                    (NAME_PATTERN.test(p2) === false && p2 != "")
                 ) {
                     alert(
-                        "Only use alphanumeric characters and single spaces for names",
+                        "Names can use letters (including accents), numbers, spaces, " +
+                            "apostrophes, hyphens and periods, must start with a letter " +
+                            "or number, and can be up to 40 characters.",
                     );
                     return;
                 }
