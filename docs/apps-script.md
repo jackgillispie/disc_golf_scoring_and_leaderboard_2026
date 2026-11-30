@@ -47,6 +47,7 @@ Updating an existing deployment keeps its URL. Creating a new deployment creates
 
 - `.clasp.json`: links the folder to its **staging** Apps Script project by `scriptId`. It's safe to commit; the script ID isn't a credential.
 - `environment.js`: `getEventSpreadsheet()` and `getEnvironmentName()`, which read the Script Properties `SPREADSHEET_ID` and `ENVIRONMENT`. Both folders hold an identical copy; a unit test enforces this.
+- `tokens.js` (backend only): signed player links: `signToken`, `verifyToken`, the Revoked sheet, `setUpTokenKey()`. Script Properties `TOKEN_KEY`, `EVENT_ID`, `LEGACY_TOKENS` (see `deployment.md`).
 - `smoke_tests.js` (backend only): `runSmokeTests()`, which only runs when `ENVIRONMENT=staging`.
 - `.claspignore`: limits pushes to `appsscript.json`, `*.js`, `*.gs` and `*.html`.
 - Source files use the **`.js`** extension locally so ESLint, Jest and CodeQL can read them. clasp drops the extension on push, so the file names in the online editor are unchanged (e.g. `AppsScript_Code`).

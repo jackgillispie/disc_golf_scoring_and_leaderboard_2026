@@ -163,3 +163,21 @@ describe("app (index.html) resilience", () => {
     expect(script).toMatch(/finally \{\s*globalThis\.active_syncing = false;/);
   });
 });
+
+describe("missingHeaders (columns added later, e.g. Player)", () => {
+  const { missingHeaders } = loadAppsScript(["apps_script/backend/AppsScript_Code.js"], ["missingHeaders"]);
+  const expected = ["A", "B", "C"];
+
+  test("fills trailing blank headers", () => {
+    expect(missingHeaders(["A", "B", ""], expected)).toEqual({ col: 3, values: ["C"] });
+    expect(missingHeaders(["A", "", ""], expected)).toEqual({ col: 2, values: ["B", "C"] });
+  });
+
+  test("leaves a complete header alone", () => {
+    expect(missingHeaders(["A", "B", "C"], expected)).toBeNull();
+  });
+
+  test("never writes over a header someone changed (a gap before a filled cell)", () => {
+    expect(missingHeaders(["A", "", "Notes"], expected)).toBeNull();
+  });
+});

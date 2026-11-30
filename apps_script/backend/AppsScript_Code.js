@@ -23,7 +23,7 @@ const SHEET_RESUBMISSIONS = 'Resubmissions';
 
 // Column layouts the code reads by position. Extra columns to the RIGHT
 // are fine; anything else stops the rebuilds (see checkHeaders).
-const SCORE_HEADERS = ['Timestamp','Tournament','Group','Players','Hole','Par','Dist (ft)','Score','vs Par','Token'];
+const SCORE_HEADERS = ['Timestamp','Tournament','Group','Players','Hole','Par','Dist (ft)','Score','vs Par','Token','Player'];
 const CORRECTION_HEADERS = ['Timestamp','Group','Hole','Score','Previous Score'];
 
 // Brackett's Bluff layout (hole number, distance in ft, par).
@@ -57,13 +57,29 @@ function doPost(e) {
     return rejectSubmission(body, [{ field: 'body', message: 'is not a JSON object' }]);
   }
 
-  // Token validation — reject submissions without valid token
-  if (!isValidToken(data.Token)) {
+  // Who is scoring: a signed player link (v1.…), whose group overrides any
+  // group in the body, or during the changeover an old team-name link.
+  let player = '';
+  if (isSignedToken(data.Token)) {
+    let check;
+    try {
+      check = checkSignedToken(data.Token, getEventSpreadsheet());
+    } catch (err) {
+      return respond({ status: 'error', message: err.toString() });
+    }
+    // Server not set up (no TOKEN_KEY): not the phone's fault, so it retries.
+    if (check.config) return respond({ status: 'error', message: check.error });
+    if (check.error) return rejectSubmission(data, [{ field: 'Token', message: 'rejected: ' + check.error }], check.error);
+    data = Object.assign({}, data, { Group: check.claims.group });
+    player = check.claims.slot;
+  } else if (!legacyTokensAllowed() || !isValidToken(data.Token)) {
     return rejectSubmission(data, [{ field: 'Token', message: 'is not a valid group token' }], 'Invalid group token');
   }
 
   const result = validateSubmission(data, COURSE_HOLES);
   if (result.errors.length) return rejectSubmission(data, result.errors);
+  result.clean.Player = player;
+  result.clean.Token = describeToken(data.Token);
 
   try {
     const ss = getEventSpreadsheet();
@@ -204,7 +220,10 @@ function safeCell(value) {
 const REVIEW_PAYLOAD_MAX = 1000;
 function buildReviewRow(receivedAt, outcome, data, problems) {
   const isObj = data && typeof data === 'object';
-  let payload = isObj ? JSON.stringify(data) : String(data === undefined || data === null ? '' : data);
+  // A valid signed token is a credential: log its description, not the token.
+  let payload = isObj
+    ? JSON.stringify(isSignedToken(data.Token) ? Object.assign({}, data, { Token: describeToken(data.Token) }) : data)
+    : String(data === undefined || data === null ? '' : data);
   if (payload.length > REVIEW_PAYLOAD_MAX) payload = payload.slice(0, REVIEW_PAYLOAD_MAX) + '…';
   return [
     receivedAt,
@@ -229,7 +248,8 @@ function buildScoreRow(clean, receivedAt) {
     clean.Dist,
     clean.Score,
     clean.VsPar,
-    clean.Token
+    clean.Token,
+    clean.Player === undefined ? '' : clean.Player
   ];
 }
 
@@ -401,6 +421,7 @@ function respond(obj) {
 // ============================================================
 function ensureSheets(ss) {
   setupSheet(ss, SHEET_SCORES, SCORE_HEADERS, '#1a2e1a', '#8bc34a');
+  addMissingHeaders(ss.getSheetByName(SHEET_SCORES), SCORE_HEADERS); // e.g. Player, added in Phase 3
 
   setupSheet(ss, SHEET_LEADERBOARD, [
     'Place','Group','Players','Total Strokes','vs Par','Holes Played','Last Updated'
@@ -426,6 +447,22 @@ function ensureSheets(ss) {
   setupSheet(ss, SHEET_RESUBMISSIONS, [
     'Group','Hole','First Score','Later Scores','Counted Score','Status'
   ], '#1a2e1a', '#8bc34a');
+}
+
+// Sheets made before a column was added (e.g. Player) lack its header.
+// Returns {col (1-based), values} to write when the cells from the first
+// blank one to the end are ALL blank; otherwise null (a changed header is
+// left for headerMismatch to report).
+function missingHeaders(row, expected) {
+  const blank = v => v === '' || v === null || v === undefined;
+  const first = expected.findIndex((_, i) => blank(row[i]));
+  if (first === -1 || expected.slice(first).some((_, i) => !blank(row[first + i]))) return null;
+  return { col: first + 1, values: expected.slice(first) };
+}
+
+function addMissingHeaders(sheet, expected) {
+  const fix = missingHeaders(sheet.getRange(1, 1, 1, expected.length).getValues()[0], expected);
+  if (fix) sheet.getRange(1, fix.col, 1, fix.values.length).setValues([fix.values]);
 }
 
 // null if a sheet's header row starts with `expected` (extra columns to the

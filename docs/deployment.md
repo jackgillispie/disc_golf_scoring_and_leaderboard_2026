@@ -60,6 +60,16 @@ A sheet ID is the long string in its URL: `docs.google.com/spreadsheets/d/<ID>/e
 
 `APP_BASE_URL` is the address of the player scoring app (Netlify). The backend's **TD Tools → Generate group URLs** and **Create QR Codes** build each group's link from it. `https://` and a trailing `/` are optional. There is no default: if it isn't set, those tools stop with an error instead of handing out production links from staging. The smoke tests check that it's set, and in staging that it isn't the production site.
 
+**Signed player links (Phase 3)** need three more properties on each **backend** project (not the leaderboard):
+
+| Property | Value | Notes |
+|---|---|---|
+| `TOKEN_KEY` | created by running **`setUpTokenKey`** once in the project's editor | The secret that signs player links. Different per environment, so a staging link can't score in production. Never copy it anywhere else. `setUpTokenKey` never overwrites an existing key: a new key invalidates every printed link. |
+| `EVENT_ID` | a short ID, lowercase letters, digits and `-`, up to 16 characters (e.g. `bb26`) | Links carry it; a link for another event is refused. |
+| `LEGACY_TOKENS` | leave unset, or `off` | Unset (or anything but `off`): the old team-name links (`?g=…`) still work. Set `off` once the new per-player links are handed out. |
+
+Until `TOKEN_KEY` and `EVENT_ID` are set, signed links answer "error" and the app keeps retrying; old team-name links are unaffected. Revoked links are listed in the **Revoked** sheet (group, slot, lowest valid issue); changes take effect within a minute.
+
 ### 2. Deploy account for GitHub Actions
 
 CI logs in to clasp as a **dedicated Google account**, not a personal one. If the secret ever leaks, the damage stays limited to these projects.

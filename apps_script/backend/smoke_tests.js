@@ -132,6 +132,20 @@ function runSmokeTests() {
       const r = resubmission(); // applyCorrection rebuilt the sheet
       assert(r && r[5] === 'corrected' && Number(r[4]) === 5, 'row was ' + JSON.stringify(r));
     });
+    check('a signed player link is recorded with its group and player; a forged one is rejected', () => {
+      const props = PropertiesService.getScriptProperties();
+      const key = props.getProperty('TOKEN_KEY'), eventId = props.getProperty('EVENT_ID');
+      assert(key && eventId, 'set up staging first: run setUpTokenKey, and set Script Property EVENT_ID');
+      const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      const token = signToken({ event: eventId, group: '99Z', slot: 1, issue: 1, expires: today }, key);
+      const res = post(submission({ Hole: 5, Group: '1A', Token: token }));
+      assert(res.status === 'ok', 'response: ' + JSON.stringify(res));
+      const row = markerRows().find(r => Number(r[4]) === 5);
+      assert(row && row[2] === '99Z' && Number(row[10]) === 1 && row[9] === 'v1 99Z player 1 issue 1',
+        'row was ' + JSON.stringify(row));
+      const forged = token.slice(0, -1) + (token.slice(-1) === 'A' ? 'B' : 'A');
+      assert(post(submission({ Hole: 6, Token: forged })).status === 'rejected', 'forged token was accepted');
+    });
   } finally {
     // Remove test rows (bottom-up so indexes stay valid) and rebuild.
     const values = raw.getDataRange().getValues();
