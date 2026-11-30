@@ -41,6 +41,8 @@ node scripts/deploy-apps-script.js production              # only if you really 
 
 If the environment has no backend `deploymentId` yet, the Netlify deploy is **skipped**. That way the live site is never replaced by a page with no backend.
 
+The deploy is also **skipped when the built site is already live**: each production deploy costs 15 of the free plan's 300 monthly Netlify credits, and at 0 every site is paused. The build's hash goes into the deploy message (`content:<hash>`) and is compared with the live deploy's. Set `NETLIFY_FORCE_DEPLOY=1` to deploy anyway. Dot-files and dot-folders in `app/` (e.g. `netlify dev`'s `.netlify/` database) are never copied. See [`failure-modes.md` → Netlify credits](failure-modes.md#netlify-credits).
+
 To try the app locally against staging, run `node scripts/build-app.js staging`, then `cd dist/netlify-staging && netlify dev`.
 
 ## One-time setup
