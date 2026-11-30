@@ -39,7 +39,7 @@ Tests: `unit` = `tests/unit/`, `smoke` = `runSmokeTests` in the staging backend 
 | 17 | Concurrent writes, or a rebuild while scores arrive | `appendRow` is atomic, so scores never interleave. The per-minute rebuild, Recalculate leaderboard and Correct a score share one script lock. A busy trigger run **skips** (the next minute catches up), while a TD's action waits up to 30 s and then asks them to try again. A rebuild reads a snapshot, so a score that arrives mid-rebuild appears on the next one. | Handled | unit (`withScriptLock`), smoke |
 | 18 | Sheet renamed, columns moved, or Raw Scores edited by hand | Raw Scores, Corrections and Review have **warning-only protection**: a hand edit shows a warning, but TDs can still proceed and scripts are never blocked. If the first columns of Raw Scores or Corrections no longer match the expected headers, rebuilds and corrections **stop with an error** naming the column, instead of publishing a wrong leaderboard. Scores keep being saved. Extra columns to the right are fine. A **renamed** sheet is recreated empty on the next score, so the old data drops off the leaderboard: rename it back and merge the rows. | Handled (renaming: Ops) | unit (`failure-modes.test.js`), smoke |
 | 19 | A bad deployment | See [Rollback](#rollback) below. | Ops | — |
-| 20 | Netlify free-tier limits | Today Netlify serves one static page, and no functions run. Revisit when the Phase 3 proxy moves all traffic through Netlify functions. | Planned (Phase 3) | — |
+| 20 | Netlify free-tier limits | **Happened 2026-11-30:** CI's production deploys used up the month's 300 credits (see [Quotas](#quotas)). Deploys now skip when the built site is already live; at 0 credits a deploy fails at **Deploy Netlify app** and the sites may be paused until the billing cycle resets. Phase 3's proxy adds function compute: estimate in the Phase 3 design. | Handled (CI skip); Ops (credit budget) | unit (`deploy-netlify.test.js`) |
 | 21 | Venue internet outage (leaderboard display) | The leaderboard page needs internet. Phones keep scoring offline and sync later (#1). Bring a backup hotspot for the display. | Ops | — |
 
 ## Quotas
@@ -49,6 +49,21 @@ Apps Script limits are per Google account and change from time to time. Check th
 - **Trigger total runtime: 90 min/day on a free Gmail account** (6 h on Google Workspace). The `rebuildSteps` trigger runs as whoever created it. Every minute means 1,440 runs a day, so at 4 s per run that's about 96 minutes, over the limit. Use **every minute only on event days**, and switch it to every 5–10 minutes, or delete it, afterwards. Once exhausted, the trigger fails with *"Service using too much computer time for one day"*, and the leaderboard stops updating until the quota resets (24 h after the first run). Scores are still saved, because `doPost` isn't a trigger.
 - **One execution: 6 min.** A rebuild of a few hundred rows takes seconds.
 - **Simultaneous executions** are limited per account. A burst beyond that gets `"error"` and phones retry with jitter (#3).
+
+### Netlify credits
+
+The Netlify account is on the **Free** plan: **300 credits a month**, and **every production deploy costs 15** ([how credits work](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/)). Both of our sites deploy with `--prod`, so a merge that deploys both costs **30 credits**. When the balance reaches 0, **every site on the account is paused** (production included, "Site not available") and every deploy fails, until the next billing cycle starts; sites then resume on their own ([resume paused projects](https://docs.netlify.com/manage/accounts-and-billing/billing/resume-paused-projects/)). The Free plan can't buy more credits: the only way out early is a paid plan.
+
+**What happened (2026-11-30):** the workflow deployed both sites on every merge, including merges that only changed Apps Script or docs, because the page is rebuilt whenever `apps_script/` or `scripts/` changes. 20 production deploys between 24 and 30 November (14 staging, 6 production) × 15 = 300 credits. The production deploy for PR #25 then failed with `JSONHTTPError: Forbidden`.
+
+**Since then:**
+
+- `deploy-netlify.js` hashes the built site and records the hash in the deploy message (`content:<hash>`). If the live deploy already has that hash, the deploy is **skipped** ("unchanged … saving 15 Netlify credits"). Only merges that change the page, `netlify.toml` or (Phase 3) the functions cost credits. `NETLIFY_FORCE_DEPLOY=1` deploys anyway.
+- Failed deploys and rollbacks to an earlier deploy cost nothing; deploy previews and branch deploys cost 0, but our sites don't use them.
+
+**Budget, roughly:** each merge that changes the app = 30 credits; an event's traffic and (after Phase 3) proxy compute = about 50. Before an event, check the credit balance on the team's usage/billing page in the Netlify dashboard (or the billing emails) and avoid app merges in the last week if the balance is under about 100. Batch app changes into fewer merges where possible.
+
+**If it happens again:** merging still deploys Apps Script, but **Deploy Netlify app** fails, and the run shows red. The sites keep their last page while they're up. Wait for the cycle to reset, then re-run the failed job (or merge again).
 
 ## Rollback
 
