@@ -43,6 +43,7 @@ const appsScriptGlobals = {
   Logger: "readonly",
   PropertiesService: "readonly",
   LockService: "readonly",
+  CacheService: "readonly",
   Session: "readonly",
   Utilities: "readonly",
 };

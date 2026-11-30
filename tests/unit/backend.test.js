@@ -230,6 +230,7 @@ describe("buildScoreRow", () => {
       "Alex & Sam",              // Players
       1, 3, 276, 3, 0,           // Hole, Par, Dist, Score, vs Par
       "Anhyzer-Anvils",          // Token
+      "",                        // Player (signed links only)
     ]);
   });
 });
