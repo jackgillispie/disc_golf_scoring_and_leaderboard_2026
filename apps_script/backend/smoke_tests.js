@@ -49,7 +49,7 @@ function runSmokeTests() {
 
     check('APP_BASE_URL is set and is not the production site', () => {
       const url = getAppBaseUrl(); // throws if unset
-      assert(url !== 'lknitpdiscgolf.netlify.app',
+      assert(url !== 'disc-golf-placeholder-prod.netlify.app',
         'staging group links / QR codes would point at the production site');
     });
 

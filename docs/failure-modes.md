@@ -65,6 +65,8 @@ The Netlify account is on the **Free** plan: **300 credits a month**, and **ever
 
 **If it happens again:** merging still deploys Apps Script, but **Deploy Netlify app** fails, and the run shows red. The sites keep their last page while they're up. Wait for the cycle to reset, then re-run the failed job (or merge again).
 
+**Workaround in use (since 2026-12-10):** both sites were recreated in a second Netlify account, at https://disc-golf-placeholder-staging.netlify.app and https://disc-golf-placeholder-prod.netlify.app. See [`deployment.md` → Environments](deployment.md#environments) for what changed and how to switch back. The skip above applies there too, so the new account's first deploy costs 30 credits and later unchanged deploys cost nothing.
+
 ## Rollback
 
 - **Apps Script web app:** in the project, **Deploy → Manage deployments → ✏️ Edit → Version**, pick the previous version, then **Deploy**. Or `clasp redeploy <deploymentId> -V <previous version>` from a folder whose `.clasp.json` points at that project. The URL doesn't change. The next CI deploy rolls forward again, so revert the commit on `main` as well.

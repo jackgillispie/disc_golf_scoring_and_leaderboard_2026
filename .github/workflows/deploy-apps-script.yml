@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: staging
-      url: https://lknitpdiscgolfstaging.netlify.app
+      url: https://disc-golf-placeholder-staging.netlify.app
     concurrency:
       group: deploy-apps-script-staging
       cancel-in-progress: false
@@ -91,7 +91,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://lknitpdiscgolf.netlify.app
+      url: https://disc-golf-placeholder-prod.netlify.app
     concurrency:
       group: deploy-apps-script-production
       cancel-in-progress: false
