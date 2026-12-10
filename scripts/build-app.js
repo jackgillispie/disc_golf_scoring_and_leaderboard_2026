@@ -52,7 +52,13 @@ function buildApp(envName, outDir = path.join(ROOT, "dist", `netlify-${envName}`
 
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
-  fs.cpSync(path.join(APP_SRC, "app"), path.join(outDir, "app"), { recursive: true });
+  // Skip dot-files and dot-folders: app/.netlify/ holds `netlify dev`'s
+  // local database, which must never be published.
+  const appDir = path.join(APP_SRC, "app");
+  fs.cpSync(appDir, path.join(outDir, "app"), {
+    recursive: true,
+    filter: (src) => src === appDir || !path.basename(src).startsWith("."),
+  });
   fs.copyFileSync(path.join(APP_SRC, "netlify.toml"), path.join(outDir, "netlify.toml"));
 
   const indexPath = path.join(outDir, "app", "index.html");
