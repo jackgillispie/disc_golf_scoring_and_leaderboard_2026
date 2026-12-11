@@ -2,9 +2,9 @@
   "staging": {
     "spreadsheetId": "1-kSPFKPB4rZ3jjidDRpzhM540-bJJhm_-zDMOBYw8EI",
     "netlify": {
-      "siteName": "lknitpdiscgolfstaging",
-      "siteId": "6f845ea1-4fbe-42c9-87a3-4a5b7aa33b34",
-      "url": "https://lknitpdiscgolfstaging.netlify.app"
+      "siteName": "disc-golf-placeholder-staging",
+      "siteId": "09ce8c7c-f8e1-4487-8c18-849e4de45f1d",
+      "url": "https://disc-golf-placeholder-staging.netlify.app"
     },
     "projects": {
       "backend": {
@@ -27,9 +27,9 @@
   "production": {
     "spreadsheetId": null,
     "netlify": {
-      "siteName": "lknitpdiscgolf",
-      "siteId": "bad1f4c6-36ec-4e51-abb7-d0463468dd87",
-      "url": "https://lknitpdiscgolf.netlify.app"
+      "siteName": "disc-golf-placeholder-prod",
+      "siteId": "31c7795d-d649-457b-b682-b812f6085a67",
+      "url": "https://disc-golf-placeholder-prod.netlify.app"
     },
     "projects": {
       "backend": {
