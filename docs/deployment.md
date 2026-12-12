@@ -11,14 +11,21 @@ All IDs live in [`apps_script/environments.json`](../apps_script/environments.js
 
 > **Temporary Netlify account (since 2026-12-10).** The original account ran out of credits on 2026-11-30 (see [`failure-modes.md` → Netlify credits](failure-modes.md#netlify-credits)), so both sites were recreated in a second Netlify account:
 >
-> | Environment | Current (temporary) site | Original site (old account, paused until its cycle resets) |
+> | Environment | Current (temporary) site | Original site (old account) |
 > |---|---|---|
 > | staging | https://disc-golf-placeholder-staging.netlify.app | https://lknitpdiscgolfstaging.netlify.app |
 > | production | https://disc-golf-placeholder-prod.netlify.app | https://lknitpdiscgolf.netlify.app |
 >
 > What changed for the switch: `netlify` site IDs and URLs in `environments.json`, the environment `url:`s in the workflow, the `NETLIFY_AUTH_TOKEN` secret (a token from the new account) in both GitHub environments, `APP_BASE_URL` on both backend projects, and the production host in the smoke tests. Group URLs and QR codes must be **regenerated** after changing `APP_BASE_URL`, because links made earlier point at the original sites.
 >
-> When the original sites come back they still serve their last page, which submits to the same backend, so old links keep working. To switch back, revert the switch commit, put back the old account's token and the old `APP_BASE_URL` values, and regenerate the links and QR codes.
+> The original sites were loading again on 2026-12-11. They serve their last page from before the switch, which submits to the same backend, so old links work. To switch back, revert the switch commit, put back the old account's token and the old `APP_BASE_URL` values, and regenerate the links and QR codes.
+
+> **Private-site trap (open as of 2026-12-11: both temporary sites are still private).** The sites in the second account were set to **private**, so anyone not signed in to that Netlify account gets a Netlify login page (HTTP **401**, "Login Redirect") instead of the scoring app. Nothing warns you: the deploy passes, and the page looks normal in a browser that's signed in to Netlify. On the Free plan only the team owner can see a private project.
+>
+> - **Fix, per site:** in Netlify, **Project configuration → General → Visitor access → Project visibility → Public**, at least for production deploys (CI publishes both sites, staging included, as production deploys). See [project visibility](https://docs.netlify.com/manage/security/secure-access-to-sites/project-visibility/).
+> - **Check:** open the site in a **private window**, or run `curl -s -o /dev/null -w "%{http_code}" <site URL>`. It must be `200`, not `401`.
+> - **Before handing out links or QR codes:** do this check on the production site. Until it's public, no player can open it.
+> - Check it whenever a site is created or moved to another account.
 
 > The `.clasp.json` in each `apps_script/<project>/` folder points at **staging**. A plain `clasp push` from a project folder therefore can never touch production. Production is only deployed through the scripts or workflow below.
 
