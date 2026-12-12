@@ -30,8 +30,11 @@ function runSmokeTests() {
     }
   };
   const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+  // Sends the secret like the Netlify proxy does, so this works with
+  // REQUIRE_PROXY on or off.
+  const proxySecret = (PropertiesService.getScriptProperties().getProperty('PROXY_SECRET') || '').trim() || undefined;
   const post = (payload) => JSON.parse(
-    doPost({ postData: { contents: JSON.stringify(payload) } }).getContent()
+    doPost({ postData: { contents: JSON.stringify(Object.assign({ ProxySecret: proxySecret }, payload)) } }).getContent()
   );
   const markerRows = () => raw.getDataRange().getValues().slice(1).filter(r => r[1] === marker);
   const review = ss.getSheetByName(SHEET_REVIEW);
@@ -71,6 +74,14 @@ function runSmokeTests() {
       const res = post(submission({}));
       assert(res.status === 'ok', 'response: ' + JSON.stringify(res));
       assert(markerRows().length === 1, 'expected 1 row, found ' + markerRows().length);
+    });
+
+    check('a submission with a wrong proxy secret is refused when REQUIRE_PROXY is on', () => {
+      if (PropertiesService.getScriptProperties().getProperty('REQUIRE_PROXY') !== 'on') return;
+      const before = markerRows().length;
+      const res = post(submission({ Hole: 7, ProxySecret: 'wrong' }));
+      assert(res.status === 'error', 'response: ' + JSON.stringify(res));
+      assert(markerRows().length === before, 'a row was written');
     });
 
     check('doPost with an invalid token is rejected and writes nothing', () => {

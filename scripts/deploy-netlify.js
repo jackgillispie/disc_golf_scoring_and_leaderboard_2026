@@ -4,8 +4,11 @@
 //   node scripts/deploy-netlify.js <staging|production>
 //
 // The site comes from <env>.netlify.siteId in apps_script/environments.json;
-// the backend URL baked into the page comes from build-app.js. Auth: the
-// NETLIFY_AUTH_TOKEN environment variable (CI) or `netlify login` (local).
+// the backend URL baked into the proxy function comes from build-app.js. Auth:
+// the NETLIFY_AUTH_TOKEN environment variable (CI) or `netlify login` (local).
+//
+// PROXY_SECRET (environment variable, optional) is copied to the site's
+// environment variables, where the proxy function reads it.
 //
 // If the environment has no backend web-app deployment yet, the deploy is
 // skipped: publishing would replace the live page with one that can't
@@ -14,7 +17,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const { backendUrlFor, buildApp } = require("./build-app");
+const { FUNCTIONS_DIR, backendUrlFor, buildApp } = require("./build-app");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -23,8 +26,10 @@ function fail(msg) {
   process.exit(1);
 }
 
-function netlify(args, cwd) {
-  console.log(`$ netlify ${args.join(" ")}`);
+// `secret`, if given, is masked in everything this prints.
+function netlify(args, cwd, secret) {
+  const mask = (s) => (secret ? s.split(secret).join("***") : s);
+  console.log(`$ netlify ${mask(args.join(" "))}`);
   // Same Windows .cmd shim handling as deploy-apps-script.js.
   const windows = process.platform === "win32";
   const res = windows
@@ -32,9 +37,9 @@ function netlify(args, cwd) {
         cwd, encoding: "utf8", shell: true,
       })
     : spawnSync("netlify", args, { cwd, encoding: "utf8" });
-  if (res.stderr) process.stderr.write(res.stderr);
+  if (res.stderr) process.stderr.write(mask(res.stderr));
   if (res.status !== 0) {
-    if (res.stdout) process.stdout.write(res.stdout);
+    if (res.stdout) process.stdout.write(mask(res.stdout));
     fail(`netlify ${args[0]} failed (exit ${res.status})`);
   }
   return res.stdout || "";
@@ -48,7 +53,8 @@ function netlify(args, cwd) {
 // published deploy's message.
 
 // sha256 over every file's relative path and bytes, sorted (12 hex chars).
-function contentHash(dir) {
+// `secret` counts too: functions only see a new value after a new deploy.
+function contentHash(dir, secret = "") {
   const hash = crypto.createHash("sha256");
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
@@ -58,7 +64,18 @@ function contentHash(dir) {
     hash.update(fs.readFileSync(file));
     hash.update("\0");
   }
+  hash.update(secret);
   return hash.digest("hex").slice(0, 12);
+}
+
+// The proxy secret from the environment, or "" when it isn't set. Letters and
+// digits only, so it is safe as a command-line argument on every platform.
+function proxySecret(env = process.env) {
+  const secret = (env.PROXY_SECRET || "").trim();
+  if (secret && !/^[A-Za-z0-9]{32,}$/.test(secret)) {
+    throw new Error("PROXY_SECRET must be at least 32 letters and digits (see docs/deployment.md)");
+  }
+  return secret;
 }
 
 function deployMessage(envName, sha, hash) {
@@ -102,7 +119,10 @@ async function main() {
   const { outDir, url } = buildApp(envName);
   console.log(`built ${path.relative(ROOT, outDir)} (backend: ${url})`);
 
-  const hash = contentHash(outDir);
+  const secret = proxySecret();
+  if (!secret) console.log(`::warning::PROXY_SECRET is not set for '${envName}': keep the backend's REQUIRE_PROXY off (see docs/deployment.md)`);
+
+  const hash = contentHash(outDir, secret);
   const force = process.env.NETLIFY_FORCE_DEPLOY === "1";
   if (!force && isUnchanged(await publishedTitle(env.netlify.siteId), hash)) {
     console.log(`unchanged (content:${hash} is already live): deploy skipped, saving 15 Netlify credits.`);
@@ -111,8 +131,13 @@ async function main() {
   }
 
   const sha = (process.env.GITHUB_SHA || "local").slice(0, 7);
+  // Before the deploy: it uses the values set at that moment.
+  if (secret) {
+    netlify(["env:set", "PROXY_SECRET", secret, "--context", "production", "--force",
+      "--site", env.netlify.siteId], outDir, secret);
+  }
   const out = netlify(
-    ["deploy", "--prod", "--no-build", "--json", "--dir", "app",
+    ["deploy", "--prod", "--no-build", "--json", "--dir", "app", "--functions", FUNCTIONS_DIR,
       "--site", env.netlify.siteId, "--message", deployMessage(envName, sha, hash)],
     outDir,
   );
@@ -127,7 +152,7 @@ async function main() {
   console.log(`Done: ${envName} app live at ${live}`);
 }
 
-module.exports = { contentHash, deployMessage, isUnchanged, publishedTitle };
+module.exports = { contentHash, deployMessage, isUnchanged, proxySecret, publishedTitle };
 
 if (require.main === module) {
   main().catch((err) => fail(err.message));

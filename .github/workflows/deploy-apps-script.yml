@@ -11,6 +11,7 @@ on:
     paths:
       - "apps_script/**"
       - "app_files_for_netlify/app/**"
+      - "app_files_for_netlify/netlify/**"
       - "app_files_for_netlify/netlify.toml"
       - "scripts/**"
       - ".github/workflows/deploy-apps-script.yml"
@@ -81,6 +82,7 @@ jobs:
         name: Deploy Netlify app
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
         run: |
           npm install -g netlify-cli@26.0.2
           node scripts/deploy-netlify.js staging
@@ -129,6 +131,7 @@ jobs:
         name: Deploy Netlify app
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
         run: |
           npm install -g netlify-cli@26.0.2
           node scripts/deploy-netlify.js production

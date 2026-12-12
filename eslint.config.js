@@ -86,7 +86,7 @@ module.exports = [
     languageOptions: { globals: { Backend: "readonly" } },
   },
   {
-    files: ["tests/**/*.js", "scripts/**/*.js", "eslint.config.js"],
+    files: ["tests/**/*.js", "scripts/**/*.js", "app_files_for_netlify/netlify/**/*.js", "eslint.config.js"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "commonjs",
