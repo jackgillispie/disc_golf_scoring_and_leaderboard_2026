@@ -6,8 +6,19 @@ All IDs live in [`apps_script/environments.json`](../apps_script/environments.js
 
 | Environment | Scoring app (Netlify) | Backend project | Leaderboard project | Spreadsheet |
 |---|---|---|---|---|
-| **staging** | https://lknitpdiscgolfstaging.netlify.app | Disc 2026 Backend (staging) | Disc 2026 Leaderboard (staging) | Disc 2026 Staging |
-| **production** | https://lknitpdiscgolf.netlify.app | Disc 2026 Archive | Disc 2026 Leaderboard | *not set yet* (comes with the next event, phase 4) |
+| **staging** | https://disc-golf-placeholder-staging.netlify.app *(temporary, see below)* | Disc 2026 Backend (staging) | Disc 2026 Leaderboard (staging) | Disc 2026 Staging |
+| **production** | https://disc-golf-placeholder-prod.netlify.app *(temporary, see below)* | Disc 2026 Archive | Disc 2026 Leaderboard | *not set yet* (comes with the next event, phase 4) |
+
+> **Temporary Netlify account (since 2026-12-10).** The original account ran out of credits on 2026-11-30 (see [`failure-modes.md` → Netlify credits](failure-modes.md#netlify-credits)), so both sites were recreated in a second Netlify account:
+>
+> | Environment | Current (temporary) site | Original site (old account, paused until its cycle resets) |
+> |---|---|---|
+> | staging | https://disc-golf-placeholder-staging.netlify.app | https://lknitpdiscgolfstaging.netlify.app |
+> | production | https://disc-golf-placeholder-prod.netlify.app | https://lknitpdiscgolf.netlify.app |
+>
+> What changed for the switch: `netlify` site IDs and URLs in `environments.json`, the environment `url:`s in the workflow, the `NETLIFY_AUTH_TOKEN` secret (a token from the new account) in both GitHub environments, `APP_BASE_URL` on both backend projects, and the production host in the smoke tests. Group URLs and QR codes must be **regenerated** after changing `APP_BASE_URL`, because links made earlier point at the original sites.
+>
+> When the original sites come back they still serve their last page, which submits to the same backend, so old links keep working. To switch back, revert the switch commit, put back the old account's token and the old `APP_BASE_URL` values, and regenerate the links and QR codes.
 
 > The `.clasp.json` in each `apps_script/<project>/` folder points at **staging**. A plain `clasp push` from a project folder therefore can never touch production. Production is only deployed through the scripts or workflow below.
 
@@ -45,6 +56,8 @@ The deploy is also **skipped when the built site is already live**: each product
 
 To try the app locally against staging, run `node scripts/build-app.js staging`, then `cd dist/netlify-staging && netlify dev`.
 
+**`netlify link` isn't needed for deploys.** `deploy-netlify.js` always passes `--site <siteId>` from `environments.json`, so it uses whichever account you're logged into with `netlify login` (or `NETLIFY_AUTH_TOKEN`), and that account must own the site. A link only matters for ad-hoc CLI commands like `netlify status`, `netlify open` or `netlify env:list`. If you want one, run `netlify link --id <siteId>` in `app_files_for_netlify/`. It writes the git-ignored `app_files_for_netlify/.netlify/state.json`, and `netlify unlink` there removes it. Don't link inside `dist/`, which is rebuilt on every deploy.
+
 ## One-time setup
 
 ### 1. Script Properties (all four projects)
@@ -53,9 +66,9 @@ Both projects find their spreadsheet through `getEventSpreadsheet()` (`apps_scri
 
 | Project | `SPREADSHEET_ID` | `ENVIRONMENT` | `APP_BASE_URL` |
 |---|---|---|---|
-| Disc 2026 Backend (staging) | staging sheet ID (in `environments.json`) | `staging` | `lknitpdiscgolfstaging.netlify.app` |
+| Disc 2026 Backend (staging) | staging sheet ID (in `environments.json`) | `staging` | `disc-golf-placeholder-staging.netlify.app` (temporary; originally `lknitpdiscgolfstaging.netlify.app`) |
 | Disc 2026 Leaderboard (staging) | staging sheet ID | `staging` | not needed |
-| Disc 2026 Archive | production sheet ID (when it exists) | `production` | `lknitpdiscgolf.netlify.app` |
+| Disc 2026 Archive | production sheet ID (when it exists) | `production` | `disc-golf-placeholder-prod.netlify.app` (temporary; originally `lknitpdiscgolf.netlify.app`) |
 | Disc 2026 Leaderboard | production sheet ID (when it exists) | `production` | not needed |
 
 A sheet ID is the long string in its URL: `docs.google.com/spreadsheets/d/<ID>/edit`.
@@ -117,7 +130,7 @@ The scoring app (Netlify) and the Apps Script backend each need the other's addr
 
 | Link | Set in | Staging | Production |
 |---|---|---|---|
-| Backend → scoring app (group links, QR codes) | Script Property `APP_BASE_URL` on the backend project | `lknitpdiscgolfstaging.netlify.app` | `lknitpdiscgolf.netlify.app` |
+| Backend → scoring app (group links, QR codes) | Script Property `APP_BASE_URL` on the backend project | `disc-golf-placeholder-staging.netlify.app` (temporary) | `disc-golf-placeholder-prod.netlify.app` (temporary) |
 | Scoring app → backend (score submissions) | backend `deploymentId` in `environments.json`, filled into `index.html` at deploy time | staging backend deployment | none yet: with no production deployment, the production site isn't redeployed |
 | Leaderboard page | leaderboard `deploymentId` in `environments.json` (`…/macros/s/<id>/exec`) | staging leaderboard deployment | none yet |
 
@@ -165,7 +178,7 @@ Production went live on 2026-11-27 by following these steps. They stay here for 
 |---|---|---|
 | `SPREADSHEET_ID` | the new sheet's ID | the new sheet's ID |
 | `ENVIRONMENT` | `production` | `production` |
-| `APP_BASE_URL` | `lknitpdiscgolf.netlify.app` | not needed |
+| `APP_BASE_URL` | the production site's host: `disc-golf-placeholder-prod.netlify.app` while on the temporary account | not needed |
 
 **3. TD Tools menu**
 1. In the production sheet, open **Extensions → Apps Script**. This creates the sheet's bound script. Copy its **Script ID** from **Project Settings**.
@@ -197,13 +210,13 @@ In `apps_script/environments.json`, set `production.projects.backend.deploymentI
 The merge starts the "Deploy" workflow. When production asks for approval, approve it. It then:
 - pushes the TD Tools script to the production sheet.
 - updates both production web apps to the latest code. From now on they run as the deploy account, which step 3 prepared.
-- builds the scoring app with the production backend URL and publishes it to https://lknitpdiscgolf.netlify.app. This is the first time the production site is deployed by the workflow.
+- builds the scoring app with the production backend URL and publishes it to the production site (https://lknitpdiscgolf.netlify.app at go-live). This is the first time the production site is deployed by the workflow.
 
 **8. Check it works**
 - `https://script.google.com/macros/s/<backend deploymentId>/exec` returns `{"status":"alive",…}`.
 - `https://script.google.com/macros/s/<leaderboard deploymentId>/exec` shows the leaderboard, not "Access Denied".
-- The page source of https://lknitpdiscgolf.netlify.app contains the production backend URL in `APPS_SCRIPT_URL`.
-- Submit one test score through `https://lknitpdiscgolf.netlify.app/?g=<a group token>`, check it reaches the production sheet, then delete that row. (`runSmokeTests` only runs in staging.)
+- The page source of the production site (currently https://disc-golf-placeholder-prod.netlify.app) contains the production backend URL in `APPS_SCRIPT_URL`.
+- Submit one test score through `https://disc-golf-placeholder-prod.netlify.app/?g=<a group token>`, check it reaches the production sheet, then delete that row. (`runSmokeTests` only runs in staging.)
 
 **9. Keep the leaderboard up to date**
 
@@ -211,5 +224,5 @@ The merge starts the "Deploy" workflow. When production asks for approval, appro
 
 **10. Hand out links**
 
-In the production sheet, run **TD Tools → Generate group URLs** and **TD Tools → Create QR Codes**. They use `APP_BASE_URL`, so every link points at https://lknitpdiscgolf.netlify.app.
+In the production sheet, run **TD Tools → Generate group URLs** and **TD Tools → Create QR Codes**. They use `APP_BASE_URL`, so every link points at the production site (currently https://disc-golf-placeholder-prod.netlify.app). Run them again whenever `APP_BASE_URL` changes, e.g. when switching Netlify accounts: links made earlier keep the old address.
 
