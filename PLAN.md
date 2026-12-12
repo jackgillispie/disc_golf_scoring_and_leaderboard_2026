@@ -11,7 +11,7 @@ A disc golf scoring application built on Google Apps Script and Netlify.
 | Player scoring app (front end) | `app_files_for_netlify/app/index.html`, hosted on Netlify | Single self-contained file for now |
 | Backend (receives scores, admin tools) | Apps Script project "Disc 2026 Archive": `apps_script/backend/` | Managed with clasp; see `docs/apps-script.md` |
 | Leaderboard | Apps Script project "Disc 2026 Leaderboard": `apps_script/leaderboard/` | Separate project and deployment, managed with clasp |
-| Proxy | Netlify functions (to be rebuilt) | Will carry **all** traffic to Apps Script |
+| Proxy | Netlify functions (`score.js`) | Will carry **all** traffic to Apps Script |
 | Data | Google Sheets (source of truth) | `Brackett's Bluff Tournament 2026.xlsx` is a past-event snapshot with analysis |
 
 Today, players get a QR code (a team-specific URL) to submit scores. The backend supports admin score correction. At the last event (~200 attendees, ~50 groups) one submission needed manual correction.

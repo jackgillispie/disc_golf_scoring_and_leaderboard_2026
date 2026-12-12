@@ -47,8 +47,9 @@ node scripts/deploy-apps-script.js production              # only if you really 
 
 `deploy-netlify.js` builds the scoring app with `scripts/build-app.js`:
 1. It copies `app_files_for_netlify/` to `dist/netlify-<env>/`.
-2. It replaces the `__APPS_SCRIPT_URL__` placeholder in `index.html` with that environment's backend web-app URL, `https://script.google.com/macros/s/<backend deploymentId>/exec`.
-3. It publishes the result to the environment's site (`netlify.siteId`).
+2. It replaces the `__APPS_SCRIPT_URL__` placeholder in the proxy function (`netlify/functions/score.js`) with that environment's backend web-app URL, `https://script.google.com/macros/s/<backend deploymentId>/exec`.
+3. It copies the `PROXY_SECRET` environment variable, if set, to the site's environment variables.
+4. It publishes the page and the function to the environment's site (`netlify.siteId`).
 
 If the environment has no backend `deploymentId` yet, the Netlify deploy is **skipped**. That way the live site is never replaced by a page with no backend.
 
@@ -116,7 +117,29 @@ The token can reach every site of that Netlify user, so keep only event sites th
 
 Until `CLASPRC_JSON` or `NETLIFY_AUTH_TOKEN` is set, that part of the deploy is skipped with a warning instead of failing.
 
-### 4. Authorise and run the smoke tests (staging)
+### 4. Netlify proxy secret
+
+The app posts scores to its own site at `/api/score`. The proxy function there drops junk, adds a shared secret and forwards to the backend. With `REQUIRE_PROXY` on, the backend refuses every submission without that secret, so knowing the backend URL is no longer enough to submit.
+
+**Per environment** (use a different secret for staging and production):
+
+1. Create a secret: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Letters and digits only, at least 32.
+2. In GitHub, add it as the secret **`PROXY_SECRET`** in that environment (next to `NETLIFY_AUTH_TOKEN`).
+3. On that environment's **backend** project, add the same value as the Script Property **`PROXY_SECRET`**.
+4. Run the **Deploy** workflow (Actions → Deploy → Run workflow). Functions only see a new value after a deploy, so a changed secret is never skipped as "unchanged". It costs 15 credits per site.
+5. Submit a test score through the site and check it reaches the sheet.
+6. Set the Script Property **`REQUIRE_PROXY`** = `on`. It applies at once, without a deploy. Submit another score to check, and delete both test rows.
+
+| `REQUIRE_PROXY` | Submissions without the right secret |
+|---|---|
+| unset, or anything but `on` | accepted (the default, so merging the proxy changes nothing by itself) |
+| `on` | refused with `"error"` and **not** logged in Review. Phones keep the score and retry, so a wrong secret never loses one |
+
+**Before turning it on in production:** the original `lknitpdiscgolf` site still serves the old page, which posts straight to the backend. Its scores are refused from then on. So first make sure the current production site is **public**, and that players have links to it.
+
+**If scores stop arriving** after turning it on, set `REQUIRE_PROXY` to `off`: waiting phones get through on their next retry. Then compare the two `PROXY_SECRET` values.
+
+### 5. Authorise and run the smoke tests (staging)
 
 1. Open **Disc 2026 Backend (staging)** in the Apps Script editor.
 2. Select `runSmokeTests` and click **Run**. The first run asks for permissions (Sheets, script properties); approve them.
@@ -131,10 +154,10 @@ The scoring app (Netlify) and the Apps Script backend each need the other's addr
 | Link | Set in | Staging | Production |
 |---|---|---|---|
 | Backend → scoring app (group links, QR codes) | Script Property `APP_BASE_URL` on the backend project | `disc-golf-placeholder-staging.netlify.app` (temporary) | `disc-golf-placeholder-prod.netlify.app` (temporary) |
-| Scoring app → backend (score submissions) | backend `deploymentId` in `environments.json`, filled into `index.html` at deploy time | staging backend deployment | none yet: with no production deployment, the production site isn't redeployed |
+| Scoring app → backend (score submissions, through the proxy at `/api/score`) | backend `deploymentId` in `environments.json`, filled into the proxy function at deploy time | staging backend deployment | none yet: with no production deployment, the production site isn't redeployed |
 | Leaderboard page | leaderboard `deploymentId` in `environments.json` (`…/macros/s/<id>/exec`) | staging leaderboard deployment | none yet |
 
-**Phase 3** moves the backend address out of the page. The Netlify proxy holds it on the server, and the browser never sees it.
+The page only knows `/api/score`. The proxy holds the backend address on the server, and the browser never sees it. The address is still in this public repo and its history: `REQUIRE_PROXY` is what protects the backend, not a hidden URL.
 
 ## TD Tools menu (bound sheet script)
 
@@ -215,7 +238,7 @@ The merge starts the "Deploy" workflow. When production asks for approval, appro
 **8. Check it works**
 - `https://script.google.com/macros/s/<backend deploymentId>/exec` returns `{"status":"alive",…}`.
 - `https://script.google.com/macros/s/<leaderboard deploymentId>/exec` shows the leaderboard, not "Access Denied".
-- The page source of the production site (currently https://disc-golf-placeholder-prod.netlify.app) contains the production backend URL in `APPS_SCRIPT_URL`.
+- The production site (currently https://disc-golf-placeholder-prod.netlify.app) loads in a private window, and its page source contains no `script.google.com` address.
 - Submit one test score through `https://disc-golf-placeholder-prod.netlify.app/?g=<a group token>`, check it reaches the production sheet, then delete that row. (`runSmokeTests` only runs in staging.)
 
 **9. Keep the leaderboard up to date**

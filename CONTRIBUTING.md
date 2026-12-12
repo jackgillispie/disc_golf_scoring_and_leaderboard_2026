@@ -8,7 +8,7 @@ Thanks for helping out. This guide gets you from a fresh clone to a working setu
 |---|---|
 | `app_files_for_netlify/app/index.html` | Player scoring app (single self-contained file, hosted on Netlify) |
 | `app_files_for_netlify/netlify.toml` | Netlify build, functions and redirect config |
-| `app_files_for_netlify/netlify/functions/` | Netlify functions (configured in `netlify.toml`; currently empty. The proxy to Apps Script is rebuilt here in phase 3) |
+| `app_files_for_netlify/netlify/functions/` | Netlify functions (configured in `netlify.toml`): `score.js`, the proxy that forwards scores to Apps Script |
 | `apps_script/backend/` | Apps Script backend: score intake, TD tools, leaderboard rebuilds |
 | `apps_script/leaderboard/` | Apps Script leaderboard web page |
 | `apps_script/sheet_menu/` | Script bound to the event sheet: the TD Tools menu (calls the backend as a library) |
@@ -38,7 +38,7 @@ Thanks for helping out. This guide gets you from a fresh clone to a working setu
    cd dist/netlify-staging
    netlify dev                         # serves app/ locally with redirects
    ```
-   The app needs a group token in the URL (`?g=<token>`). Don't paste a backend URL into `index.html`. Its `__APPS_SCRIPT_URL__` placeholder is filled per environment by `scripts/build-app.js` (see [`docs/deployment.md`](docs/deployment.md)).
+   The app needs a group token in the URL (`?g=<token>`). The page posts to `/api/score`. Don't paste a backend URL into it or into the proxy (`score.js`), whose `__APPS_SCRIPT_URL__` placeholder is filled per environment by `scripts/build-app.js` (see [`docs/deployment.md`](docs/deployment.md)).
 
 ## Workflow
 
@@ -87,7 +87,7 @@ npm run check    # both, same as CI
 
 **CI** (`.github/workflows/`) runs lint and tests, a gitleaks secret scan and CodeQL on every PR and push to `main`. Dependabot opens weekly dependency-update PRs. PRs should be green before merging.
 
-**Staging and deploys.** Merges to `main` deploy the Apps Script code and the scoring app to **staging** automatically (https://lknitpdiscgolfstaging.netlify.app). Production waits for manual approval. After a backend change reaches staging, run `runSmokeTests` in the staging backend project (see [`docs/deployment.md`](docs/deployment.md)). For front-end changes, test the scoring flow end to end with `netlify dev` against staging. For burst and offline behaviour, see `tests/stress_test_disc.py`. Describe your manual test steps in the PR.
+**Staging and deploys.** Merges to `main` deploy the Apps Script code and the scoring app to **staging** automatically (https://disc-golf-placeholder-staging.netlify.app). Production waits for manual approval. After a backend change reaches staging, run `runSmokeTests` in the staging backend project (see [`docs/deployment.md`](docs/deployment.md)). For front-end changes, test the scoring flow end to end with `netlify dev` against staging. For burst and offline behaviour, see `tests/stress_test_disc.py`. Describe your manual test steps in the PR.
 
 **Front-end lint.** `index.html` and `leaderboard.html` are linted too, but findings there are **warnings** for now. Don't add new ones, and fix nearby ones when you touch that code.
 

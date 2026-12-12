@@ -3,7 +3,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { contentHash, deployMessage, isUnchanged, publishedTitle } = require("../../scripts/deploy-netlify");
+const { contentHash, deployMessage, isUnchanged, proxySecret, publishedTitle } = require("../../scripts/deploy-netlify");
 const { buildApp } = require("../../scripts/build-app");
 
 function tmpSite(files) {
@@ -34,6 +34,25 @@ describe("contentHash", () => {
     const { "app/robots.txt": robots, ...rest } = files;
     expect(contentHash(tmpSite({ ...rest, "app/robots2.txt": robots }))).not.toBe(base);
     expect(contentHash(tmpSite({ ...files, "app/new.css": "" }))).not.toBe(base);
+  });
+});
+
+describe("proxy secret", () => {
+  const SECRET = "a1".repeat(32);
+
+  test("a new secret changes the hash, so the deploy isn't skipped", () => {
+    const dir = tmpSite({ "app/index.html": "x" });
+    expect(contentHash(dir, SECRET)).not.toBe(contentHash(dir));
+    expect(contentHash(dir, SECRET)).not.toBe(contentHash(dir, "b2".repeat(32)));
+  });
+
+  test("is optional, and trimmed", () => {
+    expect(proxySecret({})).toBe("");
+    expect(proxySecret({ PROXY_SECRET: ` ${SECRET}\n` })).toBe(SECRET);
+  });
+
+  test.each(["too-short", "-".repeat(40), `${SECRET} & calc`])("refuses %p without printing it", (bad) => {
+    expect(() => proxySecret({ PROXY_SECRET: bad })).toThrow(/at least 32 letters and digits/);
   });
 });
 
