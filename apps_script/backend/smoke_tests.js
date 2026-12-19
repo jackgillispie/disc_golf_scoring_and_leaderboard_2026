@@ -33,6 +33,7 @@ function runSmokeTests() {
   // Sends the secret like the Netlify proxy does, so this works with
   // REQUIRE_PROXY on or off.
   const proxySecret = (PropertiesService.getScriptProperties().getProperty('PROXY_SECRET') || '').trim() || undefined;
+  showProxySecretFingerprint(); // should match the Netlify Deploy log
   const post = (payload) => JSON.parse(
     doPost({ postData: { contents: JSON.stringify(Object.assign({ ProxySecret: proxySecret }, payload)) } }).getContent()
   );

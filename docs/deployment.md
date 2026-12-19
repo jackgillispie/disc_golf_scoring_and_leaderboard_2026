@@ -48,7 +48,7 @@ node scripts/deploy-apps-script.js production              # only if you really 
 `deploy-netlify.js` builds the scoring app with `scripts/build-app.js`:
 1. It copies `app_files_for_netlify/` to `dist/netlify-<env>/`.
 2. It replaces the `__APPS_SCRIPT_URL__` placeholder in the proxy function (`netlify/functions/score.js`) with that environment's backend web-app URL, `https://script.google.com/macros/s/<backend deploymentId>/exec`.
-3. It copies the `PROXY_SECRET` environment variable, if set, to the site's environment variables.
+3. It copies the `PROXY_SECRET` environment variable, if set, to the site's environment variables through the Netlify API (so it needs `NETLIFY_AUTH_TOKEN`, even locally). The value is never put on a command line or printed. The log shows only its fingerprint, the first 8 hex characters of its SHA-256.
 4. It publishes the page and the function to the environment's site (`netlify.siteId`).
 
 If the environment has no backend `deploymentId` yet, the Netlify deploy is **skipped**. That way the live site is never replaced by a page with no backend.
@@ -137,7 +137,9 @@ The app posts scores to its own site at `/api/score`. The proxy function there d
 
 **Before turning it on in production:** the original `lknitpdiscgolf` site still serves the old page, which posts straight to the backend. Its scores are refused from then on. So first make sure the current production site is **public**, and that players have links to it.
 
-**If scores stop arriving** after turning it on, set `REQUIRE_PROXY` to `off`: waiting phones get through on their next retry. Then compare the two `PROXY_SECRET` values.
+**If scores stop arriving** after turning it on, set `REQUIRE_PROXY` to `off`: waiting phones get through on their next retry. Then compare the two copies of the secret by fingerprint, without opening either: the Deploy log prints `PROXY_SECRET fingerprint <8 hex>` for the site, and running `showProxySecretFingerprint` in the backend's Apps Script editor prints the same line for its Script Property (`runSmokeTests` prints it too, in staging). If they differ, set both to the same value and re-run Deploy.
+
+**Never print the secret itself** in scripts or logs, not even masked. Print `fingerprint()` from `deploy-netlify.js` (or `secretFingerprint()` in the backend) instead.
 
 ### 5. Authorise and run the smoke tests (staging)
 

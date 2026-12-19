@@ -7,6 +7,21 @@
 // without the right secret (PROXY_SECRET) are refused.
 // ============================================================
 
+// First 8 hex characters of the secret's SHA-256, as deploy-netlify.js prints
+// for the Netlify copy: compare the two without seeing either secret.
+function secretFingerprint(secret) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, secret, Utilities.Charset.UTF_8)
+    .map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('').slice(0, 8);
+}
+
+// Run from the editor (any environment) to compare with the Deploy log.
+function showProxySecretFingerprint() {
+  const secret = (PropertiesService.getScriptProperties().getProperty('PROXY_SECRET') || '').trim();
+  const line = secret ? 'PROXY_SECRET fingerprint ' + secretFingerprint(secret) : 'PROXY_SECRET is not set';
+  console.log(line);
+  return line;
+}
+
 // Removes ProxySecret from the submission, so it can never reach a sheet,
 // and returns why the submission is refused, or null to go on.
 function takeProxySecret(data) {

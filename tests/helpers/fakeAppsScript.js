@@ -7,6 +7,12 @@ const toBuffer = (data) =>
   typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data.map((b) => b & 255));
 
 const Utilities = {
+  DigestAlgorithm: { SHA_256: "SHA_256" },
+  Charset: { UTF_8: "UTF_8" },
+  computeDigest: (algorithm, value) => {
+    if (algorithm !== "SHA_256") throw new Error(`fake computeDigest: unsupported ${algorithm}`);
+    return toSigned(crypto.createHash("sha256").update(value, "utf8").digest());
+  },
   computeHmacSha256Signature: (value, key) =>
     toSigned(crypto.createHmac("sha256", Buffer.from(key, "utf8")).update(value, "utf8").digest()),
   // Apps Script pads with "=", like this.
