@@ -10,6 +10,21 @@
 // Jest can't: real Sheets I/O, doPost/doGet wiring and permissions.
 // ============================================================
 
+// Staging only: logs a signed player link (group 1A, player 1, valid until
+// tomorrow) to try the app's ?t= links before the TD link generator exists.
+// Scores sent with it land in the staging sheet as group 1A: delete them after.
+function logStagingTestLink(group, slot) {
+  if (getEnvironmentName() !== 'staging') throw new Error('Test links are only made in staging.');
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('TOKEN_KEY'), eventId = props.getProperty('EVENT_ID');
+  if (!key || !eventId) throw new Error('Set up staging first: run setUpTokenKey, and set Script Property EVENT_ID.');
+  const expires = Utilities.formatDate(new Date(Date.now() + 24 * 3600 * 1000), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const token = signToken({ event: eventId, group: group || '1A', slot: slot || 1, issue: 1, expires }, key);
+  const link = 'https://' + getAppBaseUrl() + '/?t=' + token;
+  console.log(link);
+  return link;
+}
+
 function runSmokeTests() {
   if (getEnvironmentName() !== 'staging') {
     throw new Error('Smoke tests only run in staging (set Script Property ENVIRONMENT=staging).');

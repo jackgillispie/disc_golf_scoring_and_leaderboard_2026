@@ -38,7 +38,7 @@ Thanks for helping out. This guide gets you from a fresh clone to a working setu
    cd dist/netlify-staging
    netlify dev                         # serves app/ locally with redirects
    ```
-   The app needs a group token in the URL (`?g=<token>`). The page posts to `/api/score`. Don't paste a backend URL into it or into the proxy (`score.js`), whose `__APPS_SCRIPT_URL__` placeholder is filled per environment by `scripts/build-app.js` (see [`docs/deployment.md`](docs/deployment.md)).
+   The app needs a link token in the URL: a signed per-player link (`?t=v1.…`) or, until `LEGACY_TOKENS` is off, a team-name link (`?g=<token>`). To make a signed one for staging, run `logStagingTestLink` in the staging backend's Apps Script editor (group 1A, player 1, valid until tomorrow). The page posts to `/api/score`. Don't paste a backend URL into it or into the proxy (`score.js`), whose `__APPS_SCRIPT_URL__` placeholder is filled per environment by `scripts/build-app.js` (see [`docs/deployment.md`](docs/deployment.md)).
 
 ## Workflow
 
