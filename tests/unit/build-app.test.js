@@ -6,12 +6,21 @@ const { PLACEHOLDER, webAppUrl, injectBackendUrl, backendUrlFor, buildApp } = re
 
 const ROOT = path.join(__dirname, "..", "..");
 const INDEX = path.join(ROOT, "app_files_for_netlify", "app", "index.html");
+const PROXY = path.join(ROOT, "app_files_for_netlify", "netlify", "functions", "score.js");
 const ID = "AKfycbTEST_id-123";
 
-test("index.html holds the placeholder exactly once and no hard-coded backend URL", () => {
+test("the proxy holds the placeholder exactly once; neither it nor the page has a backend URL", () => {
   const html = fs.readFileSync(INDEX, "utf8");
-  expect(html.split(PLACEHOLDER).length - 1).toBe(1);
-  expect(html).not.toMatch(/script\.google\.com\/macros\/s\/AKfy/);
+  const proxy = fs.readFileSync(PROXY, "utf8");
+  expect(proxy.split(PLACEHOLDER).length - 1).toBe(1);
+  expect(html).not.toContain(PLACEHOLDER);
+  expect(html + proxy).not.toMatch(/script\.google\.com/);
+});
+
+test("the page posts to /api/score, which netlify.toml routes to the functions", () => {
+  expect(fs.readFileSync(INDEX, "utf8")).toContain('const SCORE_URL = "/api/score";');
+  const toml = fs.readFileSync(path.join(ROOT, "app_files_for_netlify", "netlify.toml"), "utf8");
+  expect(toml).toMatch(/from = "\/api\/\*"\s+to = "\/\.netlify\/functions\/:splat"/);
 });
 
 describe("webAppUrl", () => {
@@ -64,13 +73,15 @@ test("environments.json: each environment has a Netlify site and any deploymentI
   }
 });
 
-test("buildApp writes the staging site with the staging backend URL", () => {
+test("buildApp writes the staging site, with the backend URL only in the proxy", () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "build-app-test-"));
   try {
     const { url } = buildApp("staging", out);
     const html = fs.readFileSync(path.join(out, "app", "index.html"), "utf8");
-    expect(html).toContain(`const APPS_SCRIPT_URL = "${url}";`);
-    expect(html).not.toContain(PLACEHOLDER);
+    const proxy = fs.readFileSync(path.join(out, "netlify", "functions", "score.js"), "utf8");
+    expect(proxy).toContain(`const BACKEND_URL = "${url}";`);
+    expect(proxy).not.toContain(PLACEHOLDER);
+    expect(html).not.toContain(url);
     expect(fs.existsSync(path.join(out, "netlify.toml"))).toBe(true);
   } finally {
     fs.rmSync(out, { recursive: true, force: true });

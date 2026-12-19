@@ -20,6 +20,7 @@ Tests: `unit` = `tests/unit/`, `smoke` = `runSmokeTests` in the staging backend 
 | 8 | Back button loses the URL params | Scoring continues from the saved state, which holds the token. | Partial: app UX, with Phase 3 links | manual |
 | 9 | Device clock wrong | The server orders by its own receipt time (Raw Scores column A) and doesn't store the phone's timestamp, so a wrong clock has no effect. | Handled | unit (`buildScoreRow`) |
 | 10 | Logo / image CDN unreachable | Logos are plain images. A failed load leaves a blank space and doesn't affect scoring. | Partial: offline logo caching is planned (offline-first constraint; Phase 7 sponsor work) | manual |
+| 22 | Netlify proxy can't reach the backend (timeout after 20 s, Google HTML page), or the proxy secret is wrong | The app gets `"error"`, keeps the hole *pending* and retries. If the backend had saved a timed-out score, the resend is an identical row (#2). Turning `REQUIRE_PROXY` off lets waiting phones through if the secret is the problem (see [`deployment.md`](deployment.md#4-netlify-proxy-secret)). | Handled | unit (`score-proxy.test.js`, `do-post.test.js`) |
 
 ## Data
 

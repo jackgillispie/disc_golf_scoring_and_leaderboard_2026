@@ -54,7 +54,7 @@ const BASE_PROPS = { SPREADSHEET_ID: "sheet-id", TOKEN_KEY: "test-key", EVENT_ID
 function load(options = {}) {
   const ss = fakeSpreadsheet(options);
   const env = loadAppsScript(
-    ["apps_script/backend/environment.js", "apps_script/backend/tokens.js", "apps_script/backend/AppsScript_Code.js"],
+    ["apps_script/backend/environment.js", "apps_script/backend/tokens.js", "apps_script/backend/proxy.js", "apps_script/backend/AppsScript_Code.js"],
     ["doPost", "MAX_SCORE", "COURSE_HOLES", "buildReviewRow", "safeCell", "validateSubmission", "signToken", "SCORE_HEADERS"],
     {
       PropertiesService: fakeProperties({ ...BASE_PROPS, ...(options.props || {}) }),
@@ -267,5 +267,54 @@ describe("Raw Scores header from before Phase 3", () => {
     ss.insertSheet("Raw Scores").rows.push(SCORE_HEADERS.slice(0, 10));
     post(submission());
     expect(ss.sheets["Raw Scores"].rows[0]).toEqual(SCORE_HEADERS);
+  });
+});
+
+describe("doPost: Netlify proxy secret", () => {
+  const SECRET = "s".repeat(64);
+  const ON = { REQUIRE_PROXY: "on", PROXY_SECRET: SECRET };
+  const everything = (ss) => JSON.stringify(Object.values(ss.sheets).map((s) => s.rows));
+
+  test("REQUIRE_PROXY on: accepted with the secret", () => {
+    const { post, rows } = load({ props: ON });
+    expect(post(submission({ ProxySecret: SECRET })).status).toBe("ok");
+    expect(rows("Raw Scores")).toHaveLength(1);
+  });
+
+  test.each([
+    ["no secret", submission()],
+    ["a wrong secret", submission({ ProxySecret: "x".repeat(64) })],
+    ["a secret that isn't a string", submission({ ProxySecret: [SECRET] })],
+    ["a body that isn't JSON", "not json"],
+    ["JSON null", "null"],
+  ])("REQUIRE_PROXY on: %s is refused as \"error\" (phones retry) and nothing is written", (_, body) => {
+    const { post, ss } = load({ props: ON });
+    expect(post(body).status).toBe("error");
+    expect(ss.sheets).toEqual({});
+  });
+
+  test("REQUIRE_PROXY on but no PROXY_SECRET set: refused, even with an empty secret", () => {
+    const { post, ss } = load({ props: { REQUIRE_PROXY: "on" } });
+    expect(post(submission({ ProxySecret: "" }))).toMatchObject({ status: "error", message: expect.stringContaining("PROXY_SECRET") });
+    expect(ss.sheets).toEqual({});
+  });
+
+  test("REQUIRE_PROXY off (the default): accepted with, without or with a wrong secret", () => {
+    const { post, rows } = load({ props: { PROXY_SECRET: SECRET } });
+    expect(post(submission()).status).toBe("ok");
+    expect(post(submission({ Hole: 2, ProxySecret: SECRET })).status).toBe("ok");
+    expect(post(submission({ Hole: 3, ProxySecret: "wrong" })).status).toBe("ok");
+    expect(rows("Raw Scores")).toHaveLength(3);
+  });
+
+  test.each([["on", ON], ["off", { PROXY_SECRET: SECRET }]])("the secret never reaches a sheet (REQUIRE_PROXY %s)", (_, props) => {
+    const { post, rows, ss } = load({ props });
+    post(submission({ ProxySecret: SECRET }));
+    post(submission({ ProxySecret: SECRET, Score: 99 }));
+    post(submission({ ProxySecret: SECRET, Token: "Not-A-Token" }));
+    post(submission({ ProxySecret: SECRET, Players: "<b>" }));
+    expect(rows("Review")).toHaveLength(3);
+    expect(everything(ss)).not.toContain(SECRET);
+    expect(everything(ss)).not.toContain("ProxySecret");
   });
 });

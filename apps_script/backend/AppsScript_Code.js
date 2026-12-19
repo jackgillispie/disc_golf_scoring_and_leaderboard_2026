@@ -49,11 +49,20 @@ const VALID_TOKENS = ['Aceless-Briars', 'Anhyzer-Anvils', 'Ankle-Biters-Anonymou
 // retrying); {status:"error"} something went wrong here, retry later.
 function doPost(e) {
   const body = e && e.postData ? e.postData.contents : '';
-  let data;
+  let data = null;
   try {
     data = JSON.parse(body);
-    if (!data || typeof data !== 'object') throw new Error('not an object');
   } catch {
+    // data stays null: refused below
+  }
+
+  // Before anything is logged: a flood of direct calls must not fill Review.
+  // "error", not "rejected", so a phone never drops a score because of a
+  // wrong secret or an old copy of the page; it retries.
+  const refused = takeProxySecret(data);
+  if (refused) return respond({ status: 'error', message: refused });
+
+  if (!data || typeof data !== 'object') {
     return rejectSubmission(body, [{ field: 'body', message: 'is not a JSON object' }]);
   }
 
