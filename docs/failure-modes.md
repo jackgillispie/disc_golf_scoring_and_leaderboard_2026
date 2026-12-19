@@ -30,7 +30,7 @@ Tests: `unit` = `tests/unit/`, `smoke` = `runSmokeTests` in the staging backend 
 | 12 | Out-of-range values (hole, score, par) | Hole must be on the course and score 1–12 (the app's limit), or the submission is **rejected** and logged in **Review**. Par and distance come from the course, never the phone. | Handled | unit (`do-post.test.js`), smoke |
 | 13 | A field fails validation | Scoring fields (token, group, hole, score) **reject** the submission, and the app tells the player. Cosmetic fields (players, tournament) are stored blank and noted in Review as *accepted, fields cleared*. | Handled | unit, smoke |
 | 14 | Player or team names changed mid-round | Each row keeps the names it was sent with. The leaderboard shows the names from the group's most recent **new** hole. | Partial: per-player identity (Phase 3) | unit (`aggregateLeaderboard`) |
-| 15 | App and backend token lists drift apart | Unit tests fail if any token the app, group URLs or QR codes hand out isn't accepted by the backend, or if a token maps to a different group. | Handled | unit (`backend.test.js`, token lists) |
+| 15 | App and backend token lists drift apart | Player links and QR codes are signed by the backend itself, so there's no list to drift. Unit tests check that every generated link verifies for its group and player, and that the app's legacy team-name list is accepted by the backend until it's removed. | Handled | unit (`player-links.test.js`, `backend.test.js`) |
 
 ## Server / ops
 

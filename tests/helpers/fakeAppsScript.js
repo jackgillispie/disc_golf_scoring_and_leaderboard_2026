@@ -33,6 +33,7 @@ function fakeCache() {
     getScriptCache: () => ({
       get: (k) => (k in store ? store[k] : null),
       put: (k, v) => { store[k] = v; },
+      remove: (k) => { delete store[k]; },
     }),
   };
 }

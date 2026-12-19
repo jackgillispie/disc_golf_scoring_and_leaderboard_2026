@@ -20,8 +20,9 @@
 // below; a unit test checks each one exists and calls a backend function.
 const TD_MENU_ITEMS = [
   ['Initialize sheets', 'initializeSheets'],
-  ['Generate group URLs', 'populateGroupTokens'],
-  ['Create QR Codes', 'createQRCodes'],
+  ['Generate player links', 'populateGroupTokens'],
+  ['Create QR codes', 'createQRCodes'],
+  ['Re-issue a player link', 'reissuePlayerLink'],
   null, // separator
   ['Recalculate leaderboard', 'recalculateLeaderboard'],
   ['Correct a score', 'correctScore'],
@@ -41,5 +42,6 @@ function onOpen() {
 function initializeSheets()       { Backend.initializeSheets(); }
 function populateGroupTokens()    { Backend.populateGroupTokens(); }
 function createQRCodes()          { Backend.createQRCodes(); }
+function reissuePlayerLink()      { Backend.reissuePlayerLink(); }
 function recalculateLeaderboard() { Backend.recalculateLeaderboard(); }
 function correctScore()           { Backend.correctScore(); }

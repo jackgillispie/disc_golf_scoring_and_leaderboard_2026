@@ -95,35 +95,6 @@ describe("token lists", () => {
     const keys = frontendTokenKeys();
     expect(new Set(keys).size).toBe(keys.length);
   });
-
-  test("group URLs and QR codes (TD Tools) only hand out tokens the backend accepts", () => {
-    // populateGroupTokens() and createQRCodes() each keep their own
-    // [{token, group}] list; a token the backend rejects means that group's
-    // scores are silently dropped.
-    const src = fs.readFileSync(
-      path.join(__dirname, "..", "..", "apps_script", "backend", "AppsScript_Code.js"),
-      "utf8",
-    );
-    const lists = [...src.matchAll(/^\s*const tokens? ?= ?(\[\{'token'[^\n]*\]);/gm)];
-    expect(lists).toHaveLength(2);
-    const html = fs.readFileSync(
-      path.join(__dirname, "..", "..", "app_files_for_netlify", "app", "index.html"),
-      "utf8",
-    );
-    const appGroup = Object.fromEntries(
-      [...html.matchAll(/^\s*"([^"]+)":\s*\{\s*group:\s*"([^"]+)"/gm)].map((m) => [m[1], m[2]]),
-    );
-    for (const [, literal] of lists) {
-      const pairs = [...literal.matchAll(/'token': '([^']+)', 'group': '([^']+)'/g)].map((m) => [m[1], m[2]]);
-      const tokens = pairs.map(([t]) => t);
-      expect(tokens.length).toBeGreaterThan(0);
-      expect(tokens.filter((t) => !isValidToken(t))).toEqual([]);
-      expect(new Set(tokens).size).toBe(tokens.length); // one token per group
-      // Same token -> group mapping as the app, so the QR code a group
-      // receives opens the app on that group's starting hole.
-      expect(pairs.filter(([t, g]) => appGroup[t] !== g)).toEqual([]);
-    }
-  });
 });
 
 describe("sanitizeSubmission", () => {

@@ -72,8 +72,21 @@ function runSmokeTests() {
         'staging group links / QR codes would point at the production site');
     });
 
+    check('player links: 144 signed links for this event that the backend accepts', () => {
+      const settings = playerLinkSettings(ss); // throws if TOKEN_KEY, EVENT_ID or EVENT_DATE is missing
+      const links = buildPlayerLinks(settings);
+      assert(links.length === 144, links.length + ' links');
+      const bad = links.filter(p => {
+        const token = p.link.split('?t=')[1];
+        // today far in the past: checks signature, event and revocation, not expiry
+        const res = verifyToken(token, { key: settings.key, eventId: settings.eventId, today: '0000-00-00', revoked: settings.revoked });
+        return !res.claims || res.claims.group !== p.group || res.claims.slot !== p.slot;
+      });
+      assert(!bad.length, 'refused: ' + bad.map(playerLabel).join(', '));
+      assert(links.every(p => p.link.indexOf('https://' + getAppBaseUrl() + '/?t=v1.') === 0), 'links point elsewhere');
+    });
     check('ensureSheets creates all sheets', () => {
-      [SHEET_SCORES, SHEET_LEADERBOARD, SHEET_HOLES, SHEET_GROUPS, SHEET_CORRECTIONS, SHEET_REVIEW].forEach(name =>
+      [SHEET_SCORES, SHEET_LEADERBOARD, SHEET_HOLES, SHEET_CORRECTIONS, SHEET_REVIEW].forEach(name =>
         assert(ss.getSheetByName(name), 'missing sheet ' + name));
     });
 
