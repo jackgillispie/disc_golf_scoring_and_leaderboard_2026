@@ -81,17 +81,20 @@ Both projects find their spreadsheet through `getEventSpreadsheet()` (`apps_scri
 
 A sheet ID is the long string in its URL: `docs.google.com/spreadsheets/d/<ID>/edit`.
 
-`APP_BASE_URL` is the address of the player scoring app (Netlify). The backend's **TD Tools → Generate group URLs** and **Create QR Codes** build each group's link from it. `https://` and a trailing `/` are optional. There is no default: if it isn't set, those tools stop with an error instead of handing out production links from staging. The smoke tests check that it's set, and in staging that it isn't the production site.
+`APP_BASE_URL` is the address of the player scoring app (Netlify). The backend's **TD Tools → Generate player links**, **Create QR codes** and **Re-issue a player link** build each player's link from it. `https://` and a trailing `/` are optional. There is no default: if it isn't set, those tools stop with an error instead of handing out production links from staging. The smoke tests check that it's set, and in staging that it isn't the production site.
 
-**Signed player links (Phase 3)** need three more properties on each **backend** project (not the leaderboard):
+**Signed player links (Phase 3)** need four more properties on each **backend** project (not the leaderboard):
 
 | Property | Value | Notes |
 |---|---|---|
 | `TOKEN_KEY` | created by running **`setUpTokenKey`** once in the project's editor | The secret that signs player links. Different per environment, so a staging link can't score in production. Never copy it anywhere else. `setUpTokenKey` never overwrites an existing key: a new key invalidates every printed link. |
 | `EVENT_ID` | a short ID, lowercase letters, digits and `-`, up to 16 characters (e.g. `bb26`) | Links carry it; a link for another event is refused. |
+| `EVENT_DATE` | the event day, `YYYY-MM-DD` (e.g. `2026-05-16`) | Links expire at the end of the next day (event time zone). Needed by Generate player links, Create QR codes and the smoke tests. |
 | `LEGACY_TOKENS` | leave unset, or `off` | Unset (or anything but `off`): the old team-name links (`?g=…`) still work. Set `off` once the new per-player links are handed out. |
 
-Until `TOKEN_KEY` and `EVENT_ID` are set, signed links answer "error" and the app keeps retrying; old team-name links are unaffected. Revoked links are listed in the **Revoked** sheet (group, slot, lowest valid issue); changes take effect within a minute.
+Until `TOKEN_KEY` and `EVENT_ID` are set, signed links answer "error" and the app keeps retrying; old team-name links are unaffected. Revoked links are listed in the hidden **Revoked** sheet (group, slot, lowest valid issue), written by **TD Tools → Re-issue a player link**; changes take effect within a minute.
+
+**Changing `EVENT_ID`, `EVENT_DATE` or `TOKEN_KEY` changes every link**, so every QR sheet must be reprinted: set them before printing. Re-running Generate or Create QR codes with nothing changed gives the same links, and re-issuing a player changes only that player's link.
 
 ### 2. Deploy account for GitHub Actions
 
@@ -170,7 +173,7 @@ The page only knows `/api/score`. The proxy holds the backend address on the ser
 
 ## TD Tools menu (bound sheet script)
 
-The **TD Tools** menu (Initialize sheets, Generate group URLs, Create QR Codes, Recalculate leaderboard, Correct a score) lives in `apps_script/sheet_menu/`: a tiny script **bound** to each event spreadsheet. A standalone project can't add a menu to a sheet or show its dialogs, so the bound script does that and forwards every item to the backend, which it uses as the Apps Script library **`Backend`**.
+The **TD Tools** menu (Initialize sheets, Generate player links, Create QR codes, Re-issue a player link, Recalculate leaderboard, Correct a score) lives in `apps_script/sheet_menu/`: a tiny script **bound** to each event spreadsheet. A standalone project can't add a menu to a sheet or show its dialogs, so the bound script does that and forwards every item to the backend, which it uses as the Apps Script library **`Backend`**.
 
 - **Same spreadsheet as the web app:** the backend code runs as a library, so it reads the **backend's** Script Properties (`SPREADSHEET_ID` etc.). The bound script needs no properties of its own.
 - **Always current:** the library is in *development mode*, so it runs the backend's latest pushed code (what CI deploys). The trade-off: **everyone who uses the menu needs Editor on that environment's backend project.**
@@ -256,5 +259,9 @@ The merge starts the "Deploy" workflow. When production asks for approval, appro
 
 **10. Hand out links**
 
-In the production sheet, run **TD Tools → Generate group URLs** and **TD Tools → Create QR Codes**. They use `APP_BASE_URL`, so every link points at the production site (currently https://disc-golf-placeholder-prod.netlify.app). Run them again whenever `APP_BASE_URL` changes, e.g. when switching Netlify accounts: links made earlier keep the old address.
+In the production sheet, run **TD Tools → Generate player links** and **TD Tools → Create QR codes**. They make two signed links per group (144 for 72 groups): the **Player Links** tab lists them, and the **QR Codes** tab is the print sheet (each group's two codes side by side, labelled e.g. `3B · Player 1`). They use `APP_BASE_URL`, so every link points at the production site (currently https://disc-golf-placeholder-prod.netlify.app). Run them again whenever `APP_BASE_URL` changes, e.g. when switching Netlify accounts: links made earlier keep the old address.
+
+- **Lost phone, or a link shared where it shouldn't be:** **TD Tools → Re-issue a player link**, then enter the group and player. Their old link stops working within a minute. The new link is shown and both tabs are updated (its label says `issue 2`, so it's easy to tell from the old print).
+- **QR images come from quickchart.io.** Each player link is sent to that service to draw its code, as the old team-name links were. Until the links expire (the day after the event), anyone who can read that service's logs could use them. Re-issue any link you think leaked.
+- **The old team-name QR codes keep working** until `LEGACY_TOKENS` is set to `off`. Do that once every group has its new codes, before the event.
 

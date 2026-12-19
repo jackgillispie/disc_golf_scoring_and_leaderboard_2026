@@ -27,7 +27,7 @@ function loadMenu() {
     Backend,
   };
   const names = ["onOpen", "TD_MENU_ITEMS", "initializeSheets", "populateGroupTokens",
-    "createQRCodes", "recalculateLeaderboard", "correctScore"];
+    "createQRCodes", "reissuePlayerLink", "recalculateLeaderboard", "correctScore"];
   const env = loadAppsScript(["apps_script/sheet_menu/menu.js"], names, fakes);
   return { ...env, calls, menuLog };
 }

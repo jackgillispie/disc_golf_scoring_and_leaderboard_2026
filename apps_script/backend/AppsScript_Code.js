@@ -16,7 +16,6 @@
 const SHEET_SCORES      = 'Raw Scores';
 const SHEET_LEADERBOARD = 'Leaderboard';
 const SHEET_HOLES       = 'Hole Summary';
-const SHEET_GROUPS      = 'Group Tokens';
 const SHEET_CORRECTIONS = 'Corrections';
 const SHEET_REVIEW      = 'Review';
 const SHEET_RESUBMISSIONS = 'Resubmissions';
@@ -440,10 +439,6 @@ function ensureSheets(ss) {
     'Hole','Par','Dist (ft)','Submissions','Avg Score','Best Score','Eagles/Birdies'
   ], '#1a2e1a', '#8bc34a');
 
-  setupSheet(ss, SHEET_GROUPS, [
-    'Token','Group','URL','Status'
-  ], '#1a2e1a', '#8bc34a');
-
   // Append-only: written by correctScore(), never edited.
   setupSheet(ss, SHEET_CORRECTIONS, CORRECTION_HEADERS, '#1a2e1a', '#8bc34a');
 
@@ -634,184 +629,8 @@ function colorVsParColumn(sheet) {
   }
 }
 
-// ============================================================
-// POPULATE GROUP TOKENS SHEET
-// TD runs this once to generate the URL reference sheet
-// ============================================================
-
-//TODO Add QR function somewhere in here
-
-function populateGroupTokens() {
-  const ss    = getEventSpreadsheet();
-  ensureSheets(ss);
-  const sheet = ss.getSheetByName(SHEET_GROUPS);
-
-  // Clear existing data rows
-  if (sheet.getLastRow() > 1) {
-    sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).clearContent();
-  }
-
-  // Scoring app address for this environment (Script Property APP_BASE_URL)
-  const BASE_URL = getAppBaseUrl();
-// 5.16 testing if no spaces works on DuckDuckGo
-
-  const tokens = [{'token': 'Anhyzer-Anvils', 'group': '1A'}, {'token': 'Ankle-Biters-Anonymous', 'group': '1B'}, {'token': 'Bark-Biters', 'group': '1C'}, {'token': 'Basket-Boggarts', 'group': '1D'}, {'token': 'Basket-Breakers', 'group': '2A'}, {'token': 'Basket-Bearers', 'group': '2B'}, {'token': 'Basket-Hanging-Hoodlums', 'group': '2C'}, {'token': 'Birdie-Bandits', 'group': '2D'}, {'token': 'Bonsai-Brigade', 'group': '3A'}, {'token': 'Bramble-Boys', 'group': '3B'}, {'token': 'Caddy-Cap-Crusaders', 'group': '3C'}, {'token': 'Chain-Bang-Chums', 'group': '3D'}, {'token': 'Chain-Bangers', 'group': '4A'}, {'token': 'Cobblestone-Kings', 'group': '4B'}, {'token': 'Compact-Commandos', 'group': '4C'}, {'token': 'Dahlia-Drivers', 'group': '4D'}, {'token': 'Double-Grip-Dwarves', 'group': '5A'}, {'token': 'Fairway-Faeries', 'group': '5B'}, {'token': 'Fairway-Felons', 'group': '5C'}, {'token': 'Fiends-of-Fairway', 'group': '5D'}, {'token': 'Foxglove-Flickers', 'group': '6A'}, {'token': 'Fun-Sized-Force', 'group': '6B'}, {'token': 'Garden-Gate-Gliders', 'group': '6C'}, {'token': 'Gnomish-Gentry', 'group': '6D'}, {'token': 'Granite-Gliders', 'group': '7A'}, {'token': 'Grass-Top-Gliders', 'group': '7B'}, {'token': 'Gravel-Pit-Putters', 'group': '7C'}, {'token': 'Grip-Lock-Goblins', 'group': '7D'}, {'token': 'Ground-Level-Grifters', 'group': '8A'}, {'token': 'Half-Pint-Phantoms', 'group': '8B'}, {'token': 'High-Speed-Hobgoblins', 'group': '8C'}, {'token': 'Inch-High-Imps', 'group': '8D'}, {'token': 'Knee-High-Knockouts', 'group': '9A'}, {'token': 'Knee-High-Knucklers', 'group': '9B'}, {'token': 'Leaf-Litter-Legion', 'group': '9C'}, {'token': 'Little-League-Legends', 'group': '9D'}, {'token': 'Loft-Shot-Lads', 'group': '10A'}, {'token': 'Low-Profile-Pros', 'group': '10B'}, {'token': 'Micro-Stature-Marauders', 'group': '10C'}, {'token': 'Miniature-Mountain-Men', 'group': '10D'}, {'token': 'Mithril-Midrangers', 'group': '11A'}, {'token': 'Mossy-Midrangers', 'group': '11B'}, {'token': 'Mound-Bound-Marauders', 'group': '11C'}, {'token': 'Mycelium-Marauders', 'group': '11D'}, {'token': 'Noggin-Gnomes', 'group': '12A'}, {'token': 'Overstable-Ogres', 'group': '12B'}, {'token': 'Pebble-Pushers', 'group': '12C'}, {'token': 'Petite-Power-Players', 'group': '12D'}, {'token': 'Petunia-Putters', 'group': '13A'}, {'token': 'Picket-Fence-Putters', 'group': '13B'}, {'token': 'Pint-Sized-Putters', 'group': '13C'}, {'token': 'Pipe-Puffers', 'group': '13D'}, {'token': 'Pocket-Sized-Putters', 'group': '14A'}, {'token': 'Porch-Sitters', 'group': '14B'}, {'token': 'Putter-Pocket-Pranksters', 'group': '14C'}, {'token': 'Putter-Prowlers', 'group': '14D'}, {'token': 'Rose-Thorn-Rollers', 'group': '15A'}, {'token': 'Scramble-Scoundrels', 'group': '15B'}, {'token': 'Shadow-Shortened-Scoundrels', 'group': '15C'}, {'token': 'Shank-Shifters', 'group': '15D'}, {'token': 'Shin-Height-Shufflers', 'group': '16A'}, {'token': 'Short-Range-Sharpshooters', 'group': '16B'}, {'token': 'Slightly-Small-Saboteurs', 'group': '16C'}, {'token': 'Small-Batch-Boys', 'group': '16D'}, {'token': 'Speckled-Spores', 'group': '17A'}, {'token': 'Spore-Sprouts', 'group': '17B'}, {'token': 'Stump-Hitters', 'group': '17C'}, {'token': 'Tee-Box-Terrors', 'group': '17D'}, {'token': 'Teeny-Tiny-Titans', 'group': '18A'}, {'token': 'The-Ace-Runners', 'group': '18B'}, {'token': 'The-Chains-Chasers', 'group': '18C'}, {'token': 'The-Grass-Stain-Gang', 'group': '18D'}];
-
-  tokens.forEach(t => {
-    sheet.appendRow([
-      t.token,
-      t.group,
-      BASE_URL + '?g=' + t.token,
-      'Active'
-    ]);
-  });
-
-  SpreadsheetApp.getUi().alert(
-    'Group URLs generated!\n\n' +
-    `Check the "Group Tokens" tab for all ${tokens.length} scoring URLs.\n` +
-    'Text or QR-code the URL in column C to each group captain.'
-  );
-}
-
-function createQRCodes(){
-
-// 5.13 TODO change token to array of dict structure
-// change padded row to reference each items .token
-//
-
-
- const ss = getEventSpreadsheet();
- const qrSheetHeaders = ["Col1", "Col2", "Col3"]
- setupSheet(ss, "QR Codes", qrSheetHeaders, '#1a2e1a', '#8bc34a' )
- const qr_sheet = ss.getSheetByName("QR Codes")
-
-
-/*
-const url_base = "lknitpdiscgolf2026.netlify.app?g="
-
-const token = ['Anhyzer-Anvils', 'Ankle-Biters-Anonymous', 'Bark-Biters', 'Basket-Boggarts', 'Basket-Breakers', 'Basket-Breakers', 'Basket-Hanging-Hoodlums', 'Birdie-Bandits', 'Bonsai-Brigade', 'Bramble-Boys', 'Caddy-Cap-Crusaders', 'Chain-Bang-Chums', 'Chain-Bangers', 'Cobblestone-Kings', 'Compact-Commandos', 'Dahlia-Drivers', 'Double-Grip-Dwarves', 'Fairway-Faeries', 'Fairway-Felons', 'Fiends-of-Fairway', 'Foxglove-Flickers', 'Fun-Sized-Force', 'Garden-Gate-Gliders', 'Gnomish-Gentry', 'Granite-Gliders', 'Grass-Top-Gliders', 'Gravel-Pit-Putters', 'Grip-Lock-Goblins', 'Ground-Level-Grifters', 'Half-Pint-Phantoms', 'High-Speed-Hobgoblins', 'Inch-High-Imps', 'Knee-High-Knockouts', 'Knee-High-Knucklers', 'Leaf-Litter-Legion', 'Little-League-Legends', 'Loft-Shot-Lads', 'Low-Profile-Pros', 'Micro-Stature-Marauders', 'Miniature-Mountain-Men', 'Mithril-Midrangers', 'Mossy-Midrangers', 'Mound-Bound-Marauders', 'Mycelium-Marauders', 'Noggin-Gnomes', 'Overstable-Ogres', 'Pebble-Pushers', 'Petite-Power-Players', 'Petunia-Putters', 'Picket-Fence-Putters', 'Pint-Sized-Putters', 'Pipe-Puffers', 'Pocket-Sized-Putters', 'Porch-Sitters', 'Putter-Pocket-Pranksters', 'Putter-Prowlers', 'Rose-Thorn-Rollers', 'Scramble-Scoundrels', 'Shadow-Shortened-Scoundrels', 'Shank-Shifters', 'Shin-Height-Shufflers', 'Short-Range-Sharpshooters', 'Slightly-Small-Saboteurs', 'Small-Batch-Boys', 'Speckled-Spores', 'Spore-Sprouts', 'Stump-Hitters', 'Tee-Box-Terrors', 'Teeny-Tiny-Titans', 'The-Ace-Runners', 'The-Chains-Chasers', 'The-Grass-Stain-Gang', 'The-Low-Down-Dirty-Dogs', 'The-Minuscule-Misfits', 'The-Plastic-Heavyweights', 'The-Roller-Rebels', 'The-Thicket-Throwers', 'Tomahawk-Trolls', 'Trellis-Tossers', 'Turbo-Putt-Trolls', 'Turnover-Trowels', 'Verticality-Challenged', 'Wee-Folk-Warriors', 'Wheelbarrow-Wingers', 'Windy-Wizards'];
-
-let total_qr_codes = token.length
-
-let qr_print_arr = []
-let rowFirst = []
-let rowSecond = []
-
-for (let i=0;i<total_qr_codes;i+=3){
-
- let payload = url_base + token[i]
-
- paddedRow = token.slice(i,i+3)
-
-let rowSecond = Object.assign(["", "", ""], paddedRow);
-
- rowFirst = rowSecond.map((token) => {return `=IMAGE("https://quickchart.io/qr?text=" & "https://" & ENCODEURL("${url_base + token}"))`})
- qr_print_arr.push(rowFirst, rowSecond)
-
-}
-console.log(qr_print_arr)
-*/
-
-const url_base = getAppBaseUrl() + "?g="
-// 5.16 testing if no spaces works on DuckDuckGo
-
-const token =[{'token': 'Anhyzer-Anvils', 'group': '1A'}, {'token': 'Ankle-Biters-Anonymous', 'group': '1B'}, {'token': 'Bark-Biters', 'group': '1C'}, {'token': 'Basket-Boggarts', 'group': '1D'}, {'token': 'Basket-Breakers', 'group': '2A'}, {'token': 'Basket-Bearers', 'group': '2B'}, {'token': 'Basket-Hanging-Hoodlums', 'group': '2C'}, {'token': 'Birdie-Bandits', 'group': '2D'}, {'token': 'Bonsai-Brigade', 'group': '3A'}, {'token': 'Bramble-Boys', 'group': '3B'}, {'token': 'Caddy-Cap-Crusaders', 'group': '3C'}, {'token': 'Chain-Bang-Chums', 'group': '3D'}, {'token': 'Chain-Bangers', 'group': '4A'}, {'token': 'Cobblestone-Kings', 'group': '4B'}, {'token': 'Compact-Commandos', 'group': '4C'}, {'token': 'Dahlia-Drivers', 'group': '4D'}, {'token': 'Double-Grip-Dwarves', 'group': '5A'}, {'token': 'Fairway-Faeries', 'group': '5B'}, {'token': 'Fairway-Felons', 'group': '5C'}, {'token': 'Fiends-of-Fairway', 'group': '5D'}, {'token': 'Foxglove-Flickers', 'group': '6A'}, {'token': 'Fun-Sized-Force', 'group': '6B'}, {'token': 'Garden-Gate-Gliders', 'group': '6C'}, {'token': 'Gnomish-Gentry', 'group': '6D'}, {'token': 'Granite-Gliders', 'group': '7A'}, {'token': 'Grass-Top-Gliders', 'group': '7B'}, {'token': 'Gravel-Pit-Putters', 'group': '7C'}, {'token': 'Grip-Lock-Goblins', 'group': '7D'}, {'token': 'Ground-Level-Grifters', 'group': '8A'}, {'token': 'Half-Pint-Phantoms', 'group': '8B'}, {'token': 'High-Speed-Hobgoblins', 'group': '8C'}, {'token': 'Inch-High-Imps', 'group': '8D'}, {'token': 'Knee-High-Knockouts', 'group': '9A'}, {'token': 'Knee-High-Knucklers', 'group': '9B'}, {'token': 'Leaf-Litter-Legion', 'group': '9C'}, {'token': 'Little-League-Legends', 'group': '9D'}, {'token': 'Loft-Shot-Lads', 'group': '10A'}, {'token': 'Low-Profile-Pros', 'group': '10B'}, {'token': 'Micro-Stature-Marauders', 'group': '10C'}, {'token': 'Miniature-Mountain-Men', 'group': '10D'}, {'token': 'Mithril-Midrangers', 'group': '11A'}, {'token': 'Mossy-Midrangers', 'group': '11B'}, {'token': 'Mound-Bound-Marauders', 'group': '11C'}, {'token': 'Mycelium-Marauders', 'group': '11D'}, {'token': 'Noggin-Gnomes', 'group': '12A'}, {'token': 'Overstable-Ogres', 'group': '12B'}, {'token': 'Pebble-Pushers', 'group': '12C'}, {'token': 'Petite-Power-Players', 'group': '12D'}, {'token': 'Petunia-Putters', 'group': '13A'}, {'token': 'Picket-Fence-Putters', 'group': '13B'}, {'token': 'Pint-Sized-Putters', 'group': '13C'}, {'token': 'Pipe-Puffers', 'group': '13D'}, {'token': 'Pocket-Sized-Putters', 'group': '14A'}, {'token': 'Porch-Sitters', 'group': '14B'}, {'token': 'Putter-Pocket-Pranksters', 'group': '14C'}, {'token': 'Putter-Prowlers', 'group': '14D'}, {'token': 'Rose-Thorn-Rollers', 'group': '15A'}, {'token': 'Scramble-Scoundrels', 'group': '15B'}, {'token': 'Shadow-Shortened-Scoundrels', 'group': '15C'}, {'token': 'Shank-Shifters', 'group': '15D'}, {'token': 'Shin-Height-Shufflers', 'group': '16A'}, {'token': 'Short-Range-Sharpshooters', 'group': '16B'}, {'token': 'Slightly-Small-Saboteurs', 'group': '16C'}, {'token': 'Small-Batch-Boys', 'group': '16D'}, {'token': 'Speckled-Spores', 'group': '17A'}, {'token': 'Spore-Sprouts', 'group': '17B'}, {'token': 'Stump-Hitters', 'group': '17C'}, {'token': 'Tee-Box-Terrors', 'group': '17D'}, {'token': 'Teeny-Tiny-Titans', 'group': '18A'}, {'token': 'The-Ace-Runners', 'group': '18B'}, {'token': 'The-Chains-Chasers', 'group': '18C'}, {'token': 'The-Grass-Stain-Gang', 'group': '18D'}];
-
-let total_qr_codes = token.length
-
-let qr_print_arr = []
-
-for (let i=0;i<total_qr_codes;i+=2){
-
- const paddedRow = token.slice(i,i+2)
-
-let rowSecond = Object.assign(["", ""], paddedRow);
-
-// use null instead of "" to get 'skip' behavior and avoid overwriting existing cells
-// here we want an overwrite, so using "" or the existing value
-
- const rowFirst = rowSecond.map((token) => {return token == "" ? "" : `=IMAGE("https://quickchart.io/qr?text=" & "https://" & ENCODEURL("${url_base + token["token"]}"))`})
-rowSecond = rowSecond.map((group) => {return !group ? "" : group["token"] + " " + group["group"]});
- qr_print_arr.push(rowFirst, rowSecond)
-
-}
-console.log(qr_print_arr)
-
-qr_sheet.getRange(1,1,qr_print_arr.length,qr_print_arr[1].length).setValues(qr_print_arr)
-
- const sheetId = qr_sheet.getSheetId();
-  const rowHeight = 250; // Desired height in pixels
-
-  // Example: Change height for every other row (alternating)
-  let targetRows = [];
-  for (let i = 1; i <= 200; i += 2) {
-    targetRows.push(i);
-  }
-
-  // Create an array of individual requests for each row
-  let requests = targetRows.map(rowNum => {
-    return {
-      updateDimensionProperties: {
-        range: {
-          sheetId: sheetId,
-          dimension: "ROWS",
-          startIndex: rowNum - 1, // 0-indexed: Row 2 is index 1
-          endIndex: rowNum       // endIndex is exclusive
-        },
-        properties: {
-          pixelSize: rowHeight
-        },
-        fields: "pixelSize" // Only update the row height
-      }
-    };
-  });
-
-  // Execute all changes in a single API call
-  try {
-    Sheets.Spreadsheets.batchUpdate({ requests: requests }, ss.getId());
-    console.log(`Successfully updated ${targetRows.length} rows.`);
-  } catch (err) {
-    console.log('Failed with error: ' + err.message);
-  }
-
-
-  // reusing template for convenience
-  // Example: Change height for every other column (alternating)
-  targetRows = [];
-  for (let i = 1; i < 4; i++) {
-    targetRows.push(i);
-  }
-
-  // Create an array of individual requests for each row
-  requests = targetRows.map(rowNum => {
-    return {
-      updateDimensionProperties: {
-        range: {
-          sheetId: sheetId,
-          dimension: "COLUMNS",
-          startIndex: rowNum - 1, // 0-indexed: Row 2 is index 1
-          endIndex: rowNum       // endIndex is exclusive
-        },
-        properties: {
-          pixelSize: rowHeight
-        },
-        fields: "pixelSize" // Only update the row height
-      }
-    };
-  });
-
-  // Execute all changes in a single API call
-  try {
-    Sheets.Spreadsheets.batchUpdate({ requests: requests }, ss.getId());
-    console.log(`Successfully updated ${targetRows.length} rows.`);
-  } catch (err) {
-    console.log('Failed with error: ' + err.message);
-  }
-
-
-
-}
-
+// TD Tools → Generate player links / Create QR codes / Re-issue a player
+// link: see player_links.js.
 
 // ============================================================
 // MANUAL RECALCULATE — TD runs from Apps Script menu
