@@ -1151,6 +1151,89 @@
             };
 
             // ============================================================
+            // SCORING LINKS
+            // ?t=v1.<payload>.<signature>: a signed per-player link (Phase 3).
+            // ?g=<team name>: the old per-group link, kept until the TD
+            // turns LEGACY_TOKENS off. The page only reads the payload, to
+            // show the group and pick the starting hole; it can't check the
+            // signature, and the backend never trusts what the page says.
+            // BEGIN link-token (tests/unit/app-link-token.test.js runs this block)
+            // ============================================================
+
+            // Must match TOKEN_FIELD_RULES in apps_script/backend/tokens.js
+            // (a unit test checks).
+            const SIGNED_TOKEN_FIELDS = {
+                event: /^[a-z0-9-]{1,16}$/,
+                group: /^[0-9]+[A-Z]$/,
+                slot: /^[12]$/,
+                issue: /^[1-9][0-9]{0,5}$/,
+                expires: /^\d{4}-\d{2}-\d{2}$/,
+            };
+
+            // {event, group, slot, issue, expires} from a v1. token, or null
+            // if it isn't one.
+            function decodeSignedToken(token) {
+                if (typeof token !== "string" || token.length > 200) return null;
+                const pieces = token.split(".");
+                if (
+                    pieces.length !== 3 ||
+                    pieces[0] !== "v1" ||
+                    !/^[A-Za-z0-9_-]+$/.test(pieces[1]) ||
+                    !/^[A-Za-z0-9_-]{22}$/.test(pieces[2])
+                ) {
+                    return null;
+                }
+                let text;
+                try {
+                    const b64 = pieces[1].replace(/-/g, "+").replace(/_/g, "/");
+                    text = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+                } catch {
+                    return null;
+                }
+                const f = text.split("|");
+                if (f.length !== 5) return null;
+                const c = { event: f[0], group: f[1], slot: f[2], issue: f[3], expires: f[4] };
+                for (const k of Object.keys(SIGNED_TOKEN_FIELDS)) {
+                    if (!SIGNED_TOKEN_FIELDS[k].test(c[k])) return null;
+                }
+                return { ...c, slot: Number(c.slot), issue: Number(c.issue) };
+            }
+
+            // {token, group, label} for a signed token or a known team name,
+            // or null.
+            function linkFor(token, legacyGroups) {
+                if (!token) return null;
+                const signed = decodeSignedToken(token);
+                if (signed) {
+                    return {
+                        token,
+                        group: signed.group,
+                        label: `Group ${signed.group} · Player ${signed.slot}`,
+                    };
+                }
+                if (Object.prototype.hasOwnProperty.call(legacyGroups, token)) {
+                    return { token, group: legacyGroups[token].group, label: token };
+                }
+                return null;
+            }
+
+            // The link in the page URL. ?t= wins over ?g=, and a bad ?t= is
+            // invalid: it never falls back to ?g=.
+            function linkFromSearch(search, legacyGroups) {
+                const params = new URLSearchParams(search);
+                const t = params.get("t");
+                return linkFor(t !== null ? t : params.get("g"), legacyGroups);
+            }
+
+            // Groups start on the hole of their number: 3B starts on hole 3
+            // (index 2). Anything else starts on hole 1.
+            function startingHole(group) {
+                const n = parseInt(group, 10);
+                return n >= 1 && n <= 18 ? n - 1 : 0;
+            }
+            // END link-token
+
+            // ============================================================
             // COURSE DATA
             // ============================================================
             const HOLES = [
@@ -1265,14 +1348,17 @@
 
                 if (game_state_cache) {
                     if (JSON.parse(game_state_cache).p1) {
-                        // 5.12 adding check against switching QR codes midplay
-                        const check_params = new URLSearchParams(
+                        // 5.12 adding check against switching QR codes midplay.
+                        // The round keeps the token it started with (saved
+                        // state), so a reload without the link is fine; only
+                        // a different link warns.
+                        const url_link = linkFromSearch(
                             window.location.search,
+                            GROUP_TOKENS,
                         );
-                        const check_token = check_params.get("g");
-                        if (JSON.parse(game_state_cache).token != check_token) {
+                        if (url_link && url_link.token !== S.token) {
                             alert_message = [
-                                `You must submit scores under this team name.`,
+                                `You must submit scores under the link you started with.`,
                                 `If you scanned the wrong QR code, clear your browser cache
             and website data, then scan the correct QR code to restart
             from the beginning`,
@@ -1299,41 +1385,16 @@
 
                 //
                 else {
-                    const params = new URLSearchParams(window.location.search);
-                    const token = params.get("g");
-
-                    if (!token) {
-                        // No token — show error, no access
+                    const link = linkFromSearch(
+                        window.location.search,
+                        GROUP_TOKENS,
+                    );
+                    if (!link) {
+                        // No link, or not a valid one: no access
                         show("error-screen");
                         return;
                     }
-
-                    const group = GROUP_TOKENS[token];
-                    if (!group) {
-                        // Token not in list — invalid
-                        show("error-screen");
-                        return;
-                    }
-
-                    // Valid token — pre-fill and lock group fields
-                    S.token = token;
-
-                    document.getElementById("tourn-name").value = tourn_name;
-                    document.getElementById(
-                        "group-locked-display",
-                    ).textContent = token;
-                    document.getElementById(
-                        "group-locked-display",
-                    ).style.display = "block";
-                    document.getElementById("group-locked-note").style.display =
-                        "block";
-                    document.getElementById("group-name").style.display =
-                        "none";
-                    document.getElementById("locked-banner").style.display =
-                        "flex";
-                    document.getElementById("locked-group-name").textContent =
-                        token;
-
+                    lockToLink(link);
                     show("setup-screen");
                 }
                 // console.log("running processqueue from window.onload");
@@ -1346,6 +1407,21 @@
                     );
                 }
             });
+
+            // Pre-fill the setup screen and lock it to the link's group.
+            function lockToLink(link) {
+                S.token = link.token;
+                document.getElementById("tourn-name").value = tourn_name;
+                const locked = document.getElementById("group-locked-display");
+                locked.textContent = link.label;
+                locked.style.display = "block";
+                document.getElementById("group-locked-note").style.display =
+                    "block";
+                document.getElementById("group-name").style.display = "none";
+                document.getElementById("locked-banner").style.display = "flex";
+                document.getElementById("locked-group-name").textContent =
+                    link.label;
+            }
 
             // Unsent holes are retried when the phone reconnects and every
             // ~30-40 s while any are pending (offset per phone, so phones
@@ -1388,41 +1464,22 @@
                     );
                     return;
                 }
-                const group = GROUP_TOKENS[S.token];
+                const link = linkFor(S.token, GROUP_TOKENS);
+                if (!link) {
+                    show("error-screen");
+                    return;
+                }
                 S.tournName =
                     document.getElementById("tourn-name").value.trim() ||
                     tourn_name;
-                S.groupName = group.group;
+                S.groupName = link.group;
                 S.p1 = p1;
                 S.p2 = p2;
                 S.scores = new Array(18).fill(null);
                 S.submitted = new Array(18).fill(false);
 
-                // 5.13 startup functionality to start players on a specific hole, preassigned with names
-                // this assumes a group naming convention of _#_, where first char is eliminated
-                // and the remaining characters are cast as an integer
-                // 5.14 Corrected, get rid of the last letter instead
-                hole_preset_str = group["group"];
-                hole_preset_str = hole_preset_str.slice(
-                    0,
-                    hole_preset_str.length,
-                );
-                hole_preset_num = parseInt(hole_preset_str, 10) - 1; // returns an int or NaN
-                console.log(hole_preset_num);
-                if (
-                    hole_preset_num > 18 ||
-                    hole_preset_num < 1 ||
-                    hole_preset_num == NaN
-                ) {
-                    console.log(
-                        "invalid group format, consult TD or app administrator for correction",
-                    );
-                    S.currentHole = 0;
-                } else {
-                    S.currentHole = hole_preset_num;
-                }
-
-                //
+                // 5.13 groups start on a preassigned hole
+                S.currentHole = startingHole(link.group);
 
                 store.setItem("game_state_cache", JSON.stringify(S));
 
@@ -1860,35 +1917,16 @@
             function newRound() {
                 hide("final-screen");
                 show("setup-screen");
-                // 5.13 adding some startup functionality for reset
-                const params = new URLSearchParams(window.location.search);
-                const token = params.get("g");
-                if (!token) {
+                // 5.13 a new round keeps the same link: the one in the URL,
+                // else the one this round used (saved state)
+                const link =
+                    linkFromSearch(window.location.search, GROUP_TOKENS) ||
+                    linkFor(S.token, GROUP_TOKENS);
+                if (!link) {
                     show("error-screen");
                     return;
                 }
-                const group = GROUP_TOKENS[token];
-                if (!group) {
-                    show("error-screen");
-                    return;
-                }
-                S.token = token;
-                // 5.13 TODO change reference to some constant
-                //
-                document.getElementById("tourn-name").value = tourn_name;
-
-                // 5.13 changing reference to token, not group
-                document.getElementById("group-locked-display").textContent =
-                    token;
-                document.getElementById("group-locked-display").style.display =
-                    "block";
-                document.getElementById("group-locked-note").style.display =
-                    "block";
-                document.getElementById("group-name").style.display = "none";
-                document.getElementById("locked-banner").style.display = "flex";
-                // 5.13 changing reference to token, not group
-                document.getElementById("locked-group-name").textContent =
-                    token;
+                lockToLink(link);
 
                 // 5.13 clearing game state for new round
                 store.removeItem("game_state_cache");
